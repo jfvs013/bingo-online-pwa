@@ -135,7 +135,7 @@ interface RoomMessageRow {
   id: string;
   room_id: string;
   user_id: string;
-  kind: string;
+  kind: 'chat' | 'reaction';
   content: string;
   created_at: string;
 }

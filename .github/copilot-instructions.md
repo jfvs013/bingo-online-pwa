@@ -8,6 +8,13 @@ Instruções persistentes para o GitHub Copilot no repositório **Bingo Online P
 - **Estrutura:** componentes funcionais em `src/features/{auth,lobby,room,globe,cards,profile}`, utilitários em `src/lib/{supabase,tts,audio}`, migrations em `supabase/migrations/`.
 - **Escopo negativo:** não implementar modo LAN/offline, apostas reais, moderação pesada ou fluxos jurídicos de LGPD.
 
+## Contratos Oficiais
+- **Tabelas:** `profiles`, `host_presets`, `rooms`, `room_players`, `rounds`, `cards`, `prizes`, `claims`, `achievements`, `user_achievements`, `room_messages`; view: `public_prizes`.
+- **RPCs:** `create_room`, `join_room_by_code`, `draw_next_stone`, `claim_bingo`, `get_room_snapshot`, `get_prize_signed_url`, `reset_round`, `reset_room_stats`.
+- **Eventos Realtime:** `STONE_DRAWN`, `ROOM_STATUS_CHANGED`, `BINGO_CHECKING`, `BINGO_RESULT`, `REACTION_SENT`, `CHAT_MESSAGE`, `PLAYER_MODERATED`; Presence é `PresenceState`.
+- **Banco:** toda mudança de schema, função, política ou view deve ser registrada em `supabase/migrations/`.
+- **Árvore base:** `src/app/`, `src/features/{auth,lobby,room,globe,cards,profile}/`, `src/lib/{supabase,tts,audio}/`, `src/types/` e `supabase/migrations/`.
+
 ## Segurança, Concorrência e Regras Inegociáveis
 - **Zero lógica autoritativa no frontend:** sorteio de pedras, validação de BINGO, reset de rodada/estatísticas e contabilidade de vitórias/prêmios ocorrem exclusivamente via RPC/Edge Function no Postgres. Nunca escrever direto em `rounds.drawn_numbers` ou `claims`.
 - **Enum de status unificado:** usar sempre `'lobby' | 'playing' | 'paused' | 'finished'` tanto em `rooms` quanto em `rounds`.

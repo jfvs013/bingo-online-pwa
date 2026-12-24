@@ -1,6 +1,6 @@
 import type { Json, WinMode } from './domain';
 
-export interface RpcContracts {
+export type RpcContracts = {
   create_room: {
     Args: { payload: Json };
     Returns: Json;
@@ -38,4 +38,4 @@ export interface RpcContracts {
     Args: { room_id: string };
     Returns: boolean;
   };
-}
+};

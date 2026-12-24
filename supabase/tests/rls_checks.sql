@@ -184,6 +184,24 @@ begin
   end;
 
   begin
+    update public.profiles
+    set bio = 'Not editable in MVP-03'
+    where id = '00000000-0000-0000-0000-0000000000a1';
+    raise exception 'RLS check failed: bio was writable by the client';
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  begin
+    update public.profiles
+    set theme_pref = 'dark'
+    where id = '00000000-0000-0000-0000-0000000000a1';
+    raise exception 'RLS check failed: theme_pref was writable by the client';
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  begin
     update public.rounds
     set drawn_numbers = array[75]
     where id = '00000000-0000-0000-0000-0000000000d1';

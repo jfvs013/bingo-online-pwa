@@ -21,7 +21,7 @@ type TableDefinition<Row> = {
   Relationships: [];
 };
 
-interface ProfileRow {
+type ProfileRow = {
   id: string;
   nickname: string;
   bio: string | null;
@@ -36,17 +36,17 @@ interface ProfileRow {
   best_streak: number;
   theme_pref: string;
   created_at: string;
-}
+};
 
-interface HostPresetRow {
+type HostPresetRow = {
   id: string;
   host_id: string;
   name: string;
   config: Json;
   created_at: string;
-}
+};
 
-interface RoomRow {
+type RoomRow = {
   id: string;
   code: string;
   host_id: string;
@@ -63,36 +63,36 @@ interface RoomRow {
   win_rules: WinRules;
   status: RoomStatus;
   created_at: string;
-}
+};
 
-interface RoomPlayerRow {
+type RoomPlayerRow = {
   room_id: string;
   user_id: string;
   role: PlayerRole;
   is_muted: boolean;
   is_banned: boolean;
   joined_at: string;
-}
+};
 
-interface RoundRow {
+type RoundRow = {
   id: string;
   room_id: string;
   round_number: number;
   drawn_numbers: number[];
   last_drawn_at: string | null;
   status: RoundStatus;
-}
+};
 
-interface CardRow {
+type CardRow = {
   id: string;
   round_id: string;
   user_id: string;
   card_index: number;
   grid: CardGrid;
   marked_numbers: number[];
-}
+};
 
-interface PrizeRow {
+type PrizeRow = {
   id: string;
   room_id: string;
   round_id: string;
@@ -105,9 +105,9 @@ interface PrizeRow {
   reveal_mode: RevealMode;
   is_revealed: boolean;
   winner_user_id: string | null;
-}
+};
 
-interface ClaimRow {
+type ClaimRow = {
   id: string;
   round_id: string;
   card_id: string;
@@ -116,31 +116,31 @@ interface ClaimRow {
   idempotency_key: string;
   status: ClaimStatus;
   created_at: string;
-}
+};
 
-interface AchievementRow {
+type AchievementRow = {
   id: string;
   title: string;
   description: string;
   icon: string;
-}
+};
 
-interface UserAchievementRow {
+type UserAchievementRow = {
   user_id: string;
   achievement_id: string;
   unlocked_at: string;
-}
+};
 
-interface RoomMessageRow {
+type RoomMessageRow = {
   id: string;
   room_id: string;
   user_id: string;
   kind: 'chat' | 'reaction';
   content: string;
   created_at: string;
-}
+};
 
-interface PublicPrizeRow {
+type PublicPrizeRow = {
   id: string;
   room_id: string;
   round_id: string;
@@ -152,7 +152,7 @@ interface PublicPrizeRow {
   reveal_mode: RevealMode;
   is_revealed: boolean;
   winner_user_id: string | null;
-}
+};
 
 export interface Database {
   public: {

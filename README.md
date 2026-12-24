@@ -26,11 +26,24 @@ O build de produção gera os artefatos PWA em `dist/`. Respostas das rotas Supa
 
 ## Banco de dados
 
-O schema, as políticas RLS, a view segura, os buckets e o catálogo inicial estão versionados em `supabase/migrations/` e `supabase/seed.sql`.
+O schema, as políticas RLS, a view segura, os buckets e o catálogo inicial estão versionados em `supabase/migrations/` e `supabase/seed.sql`. Aplique todas as migrations pendentes em ordem cronológica antes do seed.
 
 - Local: `supabase start` e `supabase db reset` (aplica migrations e seed).
 - Remoto: vincule o projeto com `supabase link --project-ref <project-ref>` e execute `supabase db push --include-seed`.
+- SQL Editor: execute `20261224000001_init.sql`, depois `20261224000002_profile_auth_fields.sql`, e por último `supabase/seed.sql`.
 - Roteiro de autorização: execute `supabase/tests/rls_checks.sql` contra o banco local como `postgres`; o script simula dois usuários dentro de uma transação e reverte os dados ao final.
 - No painel Supabase, mantenha desativado o acesso a canais Realtime públicos; a aplicação usa canais privados.
 
 Não conceda acesso direto do cliente às tabelas `prizes`, `claims` ou `rounds.drawn_numbers`. Toda alteração de schema deve entrar em uma migration nova.
+
+## Configuração de autenticação (MVP-03)
+
+No Dashboard do Supabase, selecione **Authentication → Providers** e habilite **Email**, **Google** e **Anonymous Sign-Ins**. Para Google, configure o OAuth Client ID/Secret no provider e cadastre como callback autorizado do Google:
+
+`https://<project-ref>.supabase.co/auth/v1/callback`
+
+Em **Authentication → URL Configuration**, defina o Site URL de produção e adicione as URLs de redirecionamento usadas pelo app (por exemplo `http://localhost:5173/login` e a URL de produção com `/login`). O fluxo retorna sempre a um caminho interno do app; parâmetros externos são descartados.
+
+O perfil é criado pelo trigger do banco. O app não insere perfis: ele só atualiza `nickname` e `avatar_url`. Avatares são redimensionados para JPEG 512×512 e enviados para `avatars/{user_id}/avatar.jpg`, no bucket público com limite de 2 MB. O link salvo contém uma versão de cache para refletir substituições.
+
+Antes de abrir o login anônimo ao público, habilite CAPTCHA e configure limites de taxa contra criação automatizada de contas em **Authentication → Settings/Security**. Os nomes das opções podem variar conforme a versão do Dashboard.

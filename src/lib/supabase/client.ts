@@ -6,6 +6,8 @@ export interface SupabaseConfig {
   anonKey: string;
 }
 
+let supabaseClient: SupabaseClient<Database> | null = null;
+
 export function readSupabaseConfig(): SupabaseConfig | null {
   const { VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY } = import.meta.env;
 
@@ -35,4 +37,11 @@ export function createSupabaseClient(
       persistSession: true,
     },
   });
+}
+
+export function getSupabaseClient(): SupabaseClient<Database> {
+  if (!supabaseClient) {
+    supabaseClient = createSupabaseClient();
+  }
+  return supabaseClient;
 }

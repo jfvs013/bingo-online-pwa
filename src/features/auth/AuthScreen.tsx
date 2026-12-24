@@ -66,7 +66,10 @@ export function AuthScreen({ nextPath, onNavigate }: AuthScreenProps) {
         <p className="intro-copy">
           Use sua conta, continue com o Google ou entre como convidado.
         </p>
-        <EmailAuthForm onAuthenticated={() => onNavigate(destination, true)} />
+        <EmailAuthForm
+          onAuthenticated={() => onNavigate(destination, true)}
+          onNavigate={onNavigate}
+        />
         <div className="auth-divider"><span>ou</span></div>
         {errorMessage && (
           <p className="form-message form-message--error" role="alert">

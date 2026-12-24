@@ -4,6 +4,7 @@ import { getSafeRedirect } from '../features/auth/redirect';
 export type AppRoute =
   | { name: 'home' }
   | { name: 'login' }
+  | { name: 'reset-password' }
   | { name: 'profile' }
   | { name: 'room'; code: string }
   | { name: 'not-found' };
@@ -11,6 +12,7 @@ export type AppRoute =
 function resolveRoute(pathname: string): AppRoute {
   if (pathname === '/') return { name: 'home' };
   if (pathname === '/login') return { name: 'login' };
+  if (pathname === '/reset-password') return { name: 'reset-password' };
   if (pathname === '/profile') return { name: 'profile' };
 
   const roomMatch = /^\/room\/([A-Za-z0-9_-]+)$/.exec(pathname);

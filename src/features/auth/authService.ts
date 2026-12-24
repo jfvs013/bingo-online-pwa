@@ -32,6 +32,30 @@ export async function signInWithPassword(
   return data.session;
 }
 
+export async function requestPasswordReset(email: string): Promise<void> {
+  const redirectTo = new URL('/reset-password', window.location.origin).toString();
+  const { error } = await getSupabaseClient().auth.resetPasswordForEmail(
+    email.trim(),
+    { redirectTo },
+  );
+
+  if (error) throw error;
+}
+
+export async function resendConfirmationEmail(email: string): Promise<void> {
+  const { error } = await getSupabaseClient().auth.resend({
+    type: 'signup',
+    email: email.trim(),
+  });
+
+  if (error) throw error;
+}
+
+export async function updatePassword(password: string): Promise<void> {
+  const { error } = await getSupabaseClient().auth.updateUser({ password });
+  if (error) throw error;
+}
+
 export async function signInWithGoogle(nextPath: string): Promise<void> {
   const destination = getSafeRedirect(nextPath, '/profile');
   const redirectTo = new URL('/login', window.location.origin);
@@ -56,6 +80,14 @@ export async function signInAnonymously(): Promise<Session | null> {
 export async function signOut(): Promise<void> {
   const { error } = await getSupabaseClient().auth.signOut();
   if (error) throw error;
+}
+
+export function isEmailConfirmationPending(error: unknown): boolean {
+  const message = error instanceof Error ? error.message.toLowerCase() : '';
+  return (
+    message.includes('email not confirmed') ||
+    message.includes('email_not_confirmed')
+  );
 }
 
 export function getAuthErrorMessage(

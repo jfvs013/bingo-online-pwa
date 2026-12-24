@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AuthScreen, ProtectedRoute, useSession } from './features/auth';
+import {
+  AuthScreen,
+  ProtectedRoute,
+  ResetPasswordScreen,
+  useSession,
+} from './features/auth';
 import { useAuthStore } from './features/auth/authStore';
 import { ProfileSetup } from './features/profile';
 import { checkSupabaseHealth } from './lib/supabase/health';
@@ -53,6 +58,16 @@ export default function App() {
     },
     [navigate],
   );
+
+  if (route.name === 'reset-password') {
+    return (
+      <ResetPasswordScreen
+        initialized={initialized}
+        onNavigate={navigate}
+        session={session}
+      />
+    );
+  }
 
   if (!initialized) {
     return (

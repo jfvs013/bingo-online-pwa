@@ -1,27 +1,49 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   getAuthErrorMessage,
+  isEmailConfirmationPending,
+  resendConfirmationEmail,
   signInWithPassword,
   signUp,
 } from './authService';
 
 interface EmailAuthFormProps {
   onAuthenticated: () => void;
+  onNavigate: (path: string, replace?: boolean) => void;
 }
 
-export function EmailAuthForm({ onAuthenticated }: EmailAuthFormProps) {
+const CONFIRMATION_RESEND_COOLDOWN_SECONDS = 60;
+
+export function EmailAuthForm({
+  onAuthenticated,
+  onNavigate,
+}: EmailAuthFormProps) {
   const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [nickname, setNickname] = useState('');
   const [busy, setBusy] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [confirmationPending, setConfirmationPending] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    if (resendCooldown === 0) return;
+    const timer = window.setTimeout(
+      () => setResendCooldown((remaining) => remaining - 1),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage('');
     setNotice('');
+    setResendFeedback('');
 
     const trimmedNickname = nickname.trim();
     if (mode === 'sign-up' && (trimmedNickname.length < 2 || trimmedNickname.length > 20)) {
@@ -34,7 +56,11 @@ export function EmailAuthForm({ onAuthenticated }: EmailAuthFormProps) {
       if (mode === 'sign-up') {
         const session = await signUp(email, password, trimmedNickname);
         if (!session) {
-          setNotice('Conta criada. Confira seu e-mail para confirmar o cadastro e depois entre.');
+          setConfirmationPending(true);
+          setResendFeedback('');
+          setNotice(
+            'Conta criada. Confirme seu e-mail pelo link enviado antes de entrar. Se não encontrar a mensagem, confira o spam ou reenvie a confirmação.',
+          );
           setMode('sign-in');
           return;
         }
@@ -43,9 +69,39 @@ export function EmailAuthForm({ onAuthenticated }: EmailAuthFormProps) {
       }
       onAuthenticated();
     } catch (error) {
-      setErrorMessage(getAuthErrorMessage(error, 'email'));
+      if (isEmailConfirmationPending(error)) {
+        setConfirmationPending(true);
+        setResendFeedback('');
+        setErrorMessage(
+          'Seu e-mail ainda não foi confirmado. Use o link enviado para concluir a confirmação ou solicite outro.',
+        );
+      } else {
+        setErrorMessage(getAuthErrorMessage(error, 'email'));
+      }
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleResendConfirmation() {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || resendCooldown > 0) return;
+
+    setResending(true);
+    setResendFeedback('');
+    setErrorMessage('');
+    try {
+      await resendConfirmationEmail(trimmedEmail);
+      setResendFeedback(
+        'Se este endereço tiver uma confirmação pendente, enviaremos outro e-mail. Confira também o spam.',
+      );
+      setResendCooldown(CONFIRMATION_RESEND_COOLDOWN_SECONDS);
+    } catch {
+      setResendFeedback(
+        'Não foi possível reenviar agora. Verifique a conexão e tente novamente.',
+      );
+    } finally {
+      setResending(false);
     }
   }
 
@@ -70,7 +126,10 @@ export function EmailAuthForm({ onAuthenticated }: EmailAuthFormProps) {
         <span>E-mail</span>
         <input
           autoComplete="email"
-          onChange={(event) => setEmail(event.target.value)}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            setResendFeedback('');
+          }}
           required
           type="email"
           value={email}
@@ -97,6 +156,11 @@ export function EmailAuthForm({ onAuthenticated }: EmailAuthFormProps) {
           {notice}
         </p>
       )}
+      {resendFeedback && (
+        <p className="form-message" role="status">
+          {resendFeedback}
+        </p>
+      )}
       <button className="action-button auth-submit" disabled={busy} type="submit">
         {busy
           ? 'Aguarde…'
@@ -116,6 +180,30 @@ export function EmailAuthForm({ onAuthenticated }: EmailAuthFormProps) {
       >
         {signingUp ? 'Já tenho uma conta' : 'Criar conta com e-mail'}
       </button>
+      {!signingUp && (
+        <button
+          className="text-button"
+          disabled={busy || resending}
+          onClick={() => onNavigate('/reset-password')}
+          type="button"
+        >
+          Esqueci minha senha
+        </button>
+      )}
+      {confirmationPending && !signingUp && (
+        <button
+          className="secondary-button"
+          disabled={busy || resending || resendCooldown > 0 || !email.trim()}
+          onClick={() => void handleResendConfirmation()}
+          type="button"
+        >
+          {resending
+            ? 'Reenviando…'
+            : resendCooldown > 0
+              ? `Reenviar em ${resendCooldown}s`
+              : 'Reenviar e-mail de confirmação'}
+        </button>
+      )}
     </form>
   );
 }

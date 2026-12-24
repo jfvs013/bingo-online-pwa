@@ -42,7 +42,7 @@ No Dashboard do Supabase, selecione **Authentication → Providers** e habilite 
 
 `https://<project-ref>.supabase.co/auth/v1/callback`
 
-Em **Authentication → URL Configuration**, defina o Site URL de produção e adicione as URLs de redirecionamento usadas pelo app (por exemplo `http://localhost:5173/login` e a URL de produção com `/login`). O fluxo retorna sempre a um caminho interno do app; parâmetros externos são descartados.
+Em **Authentication → URL Configuration**, defina o Site URL de produção e adicione as URLs de redirecionamento usadas pelo app (por exemplo `http://localhost:5173/login`, `http://localhost:5173/reset-password` e as URLs de produção correspondentes). O fluxo retorna sempre a um caminho interno do app; parâmetros externos são descartados.
 
 O perfil é criado pelo trigger do banco. O app não insere perfis: ele só atualiza `nickname` e `avatar_url`. Avatares são redimensionados para JPEG 512×512 e enviados para `avatars/{user_id}/avatar.jpg`, no bucket público com limite de 2 MB. O link salvo contém uma versão de cache para refletir substituições.
 

@@ -1,1 +1,1 @@
-export {};
+export { RoomScreen } from './RoomScreen';

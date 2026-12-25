@@ -1,13 +1,35 @@
 import type { Json, WinMode } from './domain';
 
+export type CreateRoomPayload = {
+  mode: '75' | '90';
+  draw_mode: 'manual' | 'auto';
+  max_players: number;
+  auto_interval_sec: number;
+  min_delay_sec: number;
+  history_count: number;
+  auto_mark: boolean;
+};
+
+export type CreateRoomResult = {
+  room_id: string;
+  code: string;
+  round_id: string;
+};
+
+export type JoinRoomResult = {
+  room_id: string;
+  role: 'host' | 'player';
+  already_member: boolean;
+};
+
 export type RpcContracts = {
   create_room: {
-    Args: { payload: Json };
-    Returns: Json;
+    Args: { payload: CreateRoomPayload };
+    Returns: CreateRoomResult;
   };
   join_room_by_code: {
     Args: { code: string };
-    Returns: Json;
+    Returns: JoinRoomResult;
   };
   draw_next_stone: {
     Args: { room_id: string; round_id: string };

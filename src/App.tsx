@@ -6,7 +6,9 @@ import {
   useSession,
 } from './features/auth';
 import { useAuthStore } from './features/auth/authStore';
+import { HomeScreen } from './features/lobby';
 import { ProfileSetup } from './features/profile';
+import { RoomScreen } from './features/room';
 import { checkSupabaseHealth } from './lib/supabase/health';
 import { readSupabaseConfig } from './lib/supabase/client';
 import { useRouter } from './app/router';
@@ -129,18 +131,13 @@ export default function App() {
     return (
       <main className="page-shell">
         <ProtectedRoute onLogin={() => loginFor(destination)}>
-          <section className="status-card" aria-labelledby="room-placeholder-title">
-            <p className="eyebrow">Bingo Online</p>
-            <h1 id="room-placeholder-title">Sala {route.code}</h1>
-            <p>Esta sala será disponibilizada em uma próxima etapa.</p>
-            <button
-              className="action-button"
-              onClick={() => navigate('/profile')}
-              type="button"
-            >
-              Voltar ao perfil
-            </button>
-          </section>
+          {session && (
+            <RoomScreen
+              code={route.code}
+              onNavigate={navigate}
+              userId={session.user.id}
+            />
+          )}
         </ProtectedRoute>
       </main>
     );
@@ -165,66 +162,13 @@ export default function App() {
     );
   }
 
-  const statusText: Record<HealthStatus, string> = {
-    checking: 'Verificando conexão…',
-    online: 'online',
-    offline: 'sem conexão',
-    'missing-config': 'configuração necessária',
-  };
-
   return (
-    <main className="page-shell">
-      <section className="status-card" aria-labelledby="welcome-title">
-        <p className="eyebrow">Bingo Online</p>
-        <h1 id="welcome-title">Sua próxima rodada começa aqui.</h1>
-        <p className="intro-copy">
-          Uma experiência de bingo para jogar com amigos, no celular ou na
-          tela grande.
-        </p>
-        <div
-          className={`connection-status connection-status--${status}`}
-          role="status"
-          aria-live="polite"
-        >
-          <span className="status-indicator" aria-hidden="true" />
-          <span>Supabase: {statusText[status]}</span>
-        </div>
-        {status === 'missing-config' && (
-          <p className="helper-copy">
-            Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no arquivo
-            .env.local e reinicie o servidor.
-          </p>
-        )}
-        {status === 'offline' && (
-          <>
-            <p className="helper-copy">{healthError}</p>
-            <button
-              className="action-button"
-              onClick={() => void refreshHealth()}
-              type="button"
-            >
-              Tentar novamente
-            </button>
-          </>
-        )}
-        {session ? (
-          <button
-            className="action-button home-action"
-            onClick={() => navigate('/profile')}
-            type="button"
-          >
-            Abrir meu perfil
-          </button>
-        ) : (
-          <button
-            className="action-button home-action"
-            onClick={() => navigate('/login?next=%2Fprofile')}
-            type="button"
-          >
-            Entrar ou criar conta
-          </button>
-        )}
-      </section>
-    </main>
+    <HomeScreen
+      connectionError={healthError}
+      connectionStatus={status}
+      onNavigate={navigate}
+      onRetryConnection={() => void refreshHealth()}
+      session={session}
+    />
   );
 }

@@ -4,13 +4,13 @@ import type {
   WinMode,
 } from './domain';
 
-export interface PresenceState {
+export type PresenceState = {
   user_id: string;
   role: PlayerRole;
   nickname: string;
   avatar_url: string | null;
   online_at: string;
-}
+};
 
 export interface StoneDrawnEvent {
   round_id: string;

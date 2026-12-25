@@ -30,7 +30,7 @@ O schema, as políticas RLS, a view segura, os buckets e o catálogo inicial est
 
 - Local: `supabase start` e `supabase db reset` (aplica migrations e seed).
 - Remoto: vincule o projeto com `supabase link --project-ref <project-ref>` e execute `supabase db push --include-seed`.
-- SQL Editor: execute `20261224000001_init.sql`, depois `20261224000002_profile_auth_fields.sql`, e por último `supabase/seed.sql`.
+- SQL Editor: execute `20261224000001_init.sql`, `20261224000002_profile_auth_fields.sql`, `20261224000003_rooms_rpcs.sql`, e por último `supabase/seed.sql`.
 - Roteiro de autorização: execute `supabase/tests/rls_checks.sql` contra o banco local como `postgres`; o script simula dois usuários dentro de uma transação e reverte os dados ao final.
 - No painel Supabase, mantenha desativado o acesso a canais Realtime públicos; a aplicação usa canais privados.
 
@@ -47,3 +47,7 @@ Em **Authentication → URL Configuration**, defina o Site URL de produção e a
 O perfil é criado pelo trigger do banco. O app não insere perfis: ele só atualiza `nickname` e `avatar_url`. Avatares são redimensionados para JPEG 512×512 e enviados para `avatars/{user_id}/avatar.jpg`, no bucket público com limite de 2 MB. O link salvo contém uma versão de cache para refletir substituições.
 
 Antes de abrir o login anônimo ao público, habilite CAPTCHA e configure limites de taxa contra criação automatizada de contas em **Authentication → Settings/Security**. Os nomes das opções podem variar conforme a versão do Dashboard.
+
+## Salas e convites (MVP-04)
+
+A migration `20261224000003_rooms_rpcs.sql` cria as RPCs de criar e entrar em salas. A interface de convites mostra um QR Code para o link da sala e oferece código/link copiáveis, com fallback para seleção manual quando Clipboard/Share não estiver disponível.

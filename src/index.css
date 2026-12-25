@@ -332,6 +332,112 @@ h1 {
   width: min(100%, 900px);
 }
 
+.room-screen-content {
+  display: grid;
+  width: min(100%, 900px);
+  gap: 18px;
+}
+
+.card-panel {
+  width: 100%;
+  min-width: 0;
+  padding: clamp(14px, 4vw, 32px);
+}
+
+.card-panel h2 {
+  margin: 0;
+  font-size: clamp(1.35rem, 5vw, 1.8rem);
+}
+
+.card-panel-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.card-panel-heading .eyebrow {
+  margin-bottom: 8px;
+}
+
+.card-mark-count {
+  color: #c0ccdc;
+  font-size: 0.875rem;
+  text-align: right;
+}
+
+.bingo-card-grid {
+  display: grid;
+  width: 100%;
+  gap: 5px;
+  margin-top: 16px;
+}
+
+.bingo-card-grid--75 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.bingo-card-grid--90 {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.bingo-card-column-label {
+  display: grid;
+  min-width: 0;
+  min-height: 28px;
+  place-items: center;
+  color: #bbf7d0;
+  font-size: clamp(0.5rem, 2.5vw, 0.75rem);
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.bingo-card-cell {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #52647e;
+  border-radius: 9px;
+  background: #18283e;
+  color: #f3f6fc;
+  font-size: clamp(0.875rem, 4vw, 1.125rem);
+  font-weight: 700;
+  touch-action: manipulation;
+}
+
+button.bingo-card-cell:not(:disabled) {
+  cursor: pointer;
+}
+
+.bingo-card-cell--marked,
+.bingo-card-cell--free {
+  border-color: #22c55e;
+  background: #14532d;
+  color: #f0fdf4;
+}
+
+.bingo-card-cell--empty {
+  border-color: transparent;
+  background: transparent;
+}
+
+.bingo-card-cell span {
+  color: #86efac;
+  font-size: 0.75em;
+}
+
+.form-message--pending {
+  color: #fde68a;
+}
+
 .home-auth-prompt {
   display: grid;
   gap: 12px;
@@ -552,5 +658,19 @@ h1 {
 
   .invite-actions {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 380px) {
+  .card-panel {
+    padding: 12px;
+  }
+
+  .bingo-card-grid--90 {
+    gap: 3px;
+  }
+
+  .bingo-card-cell {
+    border-radius: 6px;
   }
 }

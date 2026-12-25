@@ -2,6 +2,7 @@ import { useRoom } from './useRoom';
 import { useRoomStore } from './roomStore';
 import { Lobby } from './Lobby';
 import { getRoomErrorMessage } from '../lobby/lobbyService';
+import { CardPanel } from '../cards/CardPanel';
 
 interface RoomScreenProps {
   code: string;
@@ -48,13 +49,24 @@ export function RoomScreen({
     );
   }
 
+  const room = roomQuery.data;
   return (
-    <Lobby
-      connectionStatus={connectionStatus}
-      currentUserId={userId}
-      onLeave={() => onNavigate('/')}
-      onlineUserIds={onlineUserIds}
-      room={roomQuery.data}
-    />
+    <div className="room-screen-content">
+      <Lobby
+        connectionStatus={connectionStatus}
+        currentUserId={userId}
+        onLeave={() => onNavigate('/')}
+        onlineUserIds={onlineUserIds}
+        room={room}
+      />
+      <CardPanel
+        autoMark={room.auto_mark}
+        key={`${userId}:${room.currentRound.id}`}
+        roundId={room.currentRound.id}
+        roundNumber={room.currentRound.round_number}
+        roundStatus={room.currentRound.status}
+        userId={userId}
+      />
+    </div>
   );
 }

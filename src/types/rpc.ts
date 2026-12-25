@@ -1,4 +1,4 @@
-import type { Json, WinMode } from './domain';
+import type { CardGrid, Json, WinMode } from './domain';
 
 export type CreateRoomPayload = {
   mode: '75' | '90';
@@ -22,6 +22,15 @@ export type JoinRoomResult = {
   already_member: boolean;
 };
 
+export type GeneratedCard = {
+  id: string;
+  round_id: string;
+  user_id: string;
+  card_index: number;
+  grid: CardGrid;
+  marked_numbers: number[];
+};
+
 export type RpcContracts = {
   create_room: {
     Args: { payload: CreateRoomPayload };
@@ -30,6 +39,10 @@ export type RpcContracts = {
   join_room_by_code: {
     Args: { code: string };
     Returns: JoinRoomResult;
+  };
+  generate_card: {
+    Args: { round_id: string };
+    Returns: GeneratedCard;
   };
   draw_next_stone: {
     Args: { room_id: string; round_id: string };

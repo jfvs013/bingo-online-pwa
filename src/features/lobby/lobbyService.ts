@@ -2,6 +2,7 @@ import { getSupabaseClient } from '../../lib/supabase/client';
 import type {
   BingoMode,
   PlayerRole,
+  RoundStatus,
   RoomStatus,
 } from '../../types/domain';
 import type {
@@ -23,7 +24,13 @@ export interface LobbyRoom {
   host_id: string;
   max_players: number;
   mode: BingoMode;
+  auto_mark: boolean;
   status: RoomStatus;
+  currentRound: {
+    id: string;
+    round_number: number;
+    status: RoundStatus;
+  };
   players: LobbyPlayer[];
 }
 
@@ -49,19 +56,32 @@ export async function getLobbyRoom(roomId: string): Promise<LobbyRoom> {
   const supabase = getSupabaseClient();
   const { data: room, error: roomError } = await supabase
     .from('rooms')
-    .select('id,code,host_id,max_players,mode,status')
+    .select('id,code,host_id,max_players,mode,auto_mark,status')
     .eq('id', roomId)
     .single();
 
   if (roomError) throw roomError;
 
-  const { data: roomPlayers, error: playersError } = await supabase
-    .from('room_players')
-    .select('user_id,role')
-    .eq('room_id', roomId)
-    .eq('is_banned', false);
+  const [playersResult, roundResult] = await Promise.all([
+    supabase
+      .from('room_players')
+      .select('user_id,role')
+      .eq('room_id', roomId)
+      .eq('is_banned', false),
+    supabase
+      .from('rounds')
+      .select('id,round_number,status')
+      .eq('room_id', roomId)
+      .order('round_number', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  const { data: roomPlayers, error: playersError } = playersResult;
+  const { data: round, error: roundError } = roundResult;
 
   if (playersError) throw playersError;
+  if (roundError) throw roundError;
+  if (!round) throw new Error('A sala ainda não tem uma rodada disponível.');
 
   const userIds = roomPlayers.map((player) => player.user_id);
   const profilesById = new Map<
@@ -96,7 +116,7 @@ export async function getLobbyRoom(roomId: string): Promise<LobbyRoom> {
     };
   });
 
-  return { ...room, players };
+  return { ...room, currentRound: round, players };
 }
 
 export function getRoomErrorMessage(

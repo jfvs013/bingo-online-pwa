@@ -1,6 +1,7 @@
 import type {
   BingoMode,
   CardGrid,
+  ClaimedMode,
   ClaimStatus,
   DrawMode,
   Json,
@@ -112,9 +113,11 @@ type ClaimRow = {
   round_id: string;
   card_id: string;
   user_id: string;
-  claimed_mode: WinMode;
+  claimed_mode: ClaimedMode;
   idempotency_key: string;
   status: ClaimStatus;
+  reason: string | null;
+  prize_id: string | null;
   created_at: string;
 };
 

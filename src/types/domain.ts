@@ -21,6 +21,7 @@ export type WinMode =
   | 'quadra'
   | 'quina'
   | 'full_card';
+export type ClaimedMode = Extract<WinMode, 'line' | 'full_card'>;
 export type WinRules = Partial<
   Record<WinMode, { enabled: boolean; max_winners: number }>
 >;

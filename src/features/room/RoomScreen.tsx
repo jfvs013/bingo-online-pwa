@@ -3,6 +3,7 @@ import { useRoomStore } from './roomStore';
 import { Lobby } from './Lobby';
 import { getRoomErrorMessage } from '../lobby/lobbyService';
 import { CardPanel } from '../cards/CardPanel';
+import { BingoOverlay } from './BingoOverlay';
 import {
   FullBoard,
   Globe,
@@ -66,6 +67,7 @@ export function RoomScreen({
   }
 
   const room = roomQuery.data;
+  const currentPlayer = room.players.find((player) => player.user_id === userId);
   const isHost = room.host_id === userId;
   const roundId = snapshot?.round.id ?? room.currentRound.id;
   const roundNumber = snapshot?.round.round_number ?? room.currentRound.round_number;
@@ -73,6 +75,7 @@ export function RoomScreen({
   const mode = snapshot?.room.mode ?? room.mode;
   return (
     <div className="room-screen-content">
+      <BingoOverlay />
       {snapshotError && (
         <section className="status-card snapshot-error" role="alert">
           <p>Não foi possível sincronizar a rodada.</p>
@@ -108,6 +111,8 @@ export function RoomScreen({
           roundStatus={roundStatus}
           userId={userId}
           currentNumber={currentNumber}
+          nickname={currentPlayer?.nickname ?? 'Jogador'}
+          winRules={room.win_rules}
         />
       </div>
       {isHost && snapshot && (

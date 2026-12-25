@@ -656,6 +656,106 @@ button.bingo-card-cell:not(:disabled) {
   width: 100%;
 }
 
+.draw-mode-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #c0ccdc;
+}
+
+.draw-mode-controls .secondary-button {
+  width: auto;
+  min-width: 88px;
+  margin: 0;
+}
+
+.draw-mode-controls .secondary-button[aria-pressed="true"] {
+  border-color: #86efac;
+  background: #14532d;
+}
+
+.claim-actions {
+  position: sticky;
+  z-index: 3;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+  padding: 10px;
+  border: 1px solid #34445a;
+  border-radius: 14px;
+  background: rgb(16 26 43 / 94%);
+  box-shadow: 0 8px 22px rgb(0 0 0 / 28%);
+  backdrop-filter: blur(8px);
+}
+
+.claim-action {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.claim-button {
+  min-height: 52px;
+  margin: 0;
+  padding: 8px;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+}
+
+.claim-action .helper-copy,
+.claim-action .form-message {
+  margin: 2px 0;
+  font-size: 0.8125rem;
+}
+
+.claim-feedback {
+  display: grid;
+  justify-items: start;
+}
+
+.bingo-overlay {
+  position: fixed;
+  z-index: 60;
+  inset: auto 12px max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.bingo-overlay-card {
+  display: grid;
+  width: min(100%, 520px);
+  gap: 8px;
+  padding: clamp(18px, 4vw, 28px);
+  border: 2px solid #86efac;
+  border-radius: 18px;
+  background: #101a2b;
+  box-shadow: 0 18px 48px rgb(0 0 0 / 55%);
+  color: #f3f6fc;
+  pointer-events: auto;
+}
+
+.bingo-overlay-card .eyebrow,
+.bingo-overlay-card h2,
+.bingo-overlay-card p {
+  margin: 0;
+}
+
+.bingo-overlay-card h2 {
+  font-size: clamp(1.4rem, 5vw, 2rem);
+}
+
+.bingo-overlay-card p {
+  line-height: 1.5;
+}
+
+.bingo-overlay-card .secondary-button {
+  margin-top: 4px;
+}
+
 .finish-round-button {
   color: #fecaca;
 }

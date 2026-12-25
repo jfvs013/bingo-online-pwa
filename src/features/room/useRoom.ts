@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ROOM_STATUSES, type RoomStatus } from '../../types/domain';
+import {
+  ROOM_STATUSES,
+  type ClaimedMode,
+  type RoomStatus,
+} from '../../types/domain';
 import { audio } from '../../lib/audio';
 import { cancelPendingSpeech, speakStone } from '../../lib/tts';
 import { shouldSpeakStone } from '../../lib/tts/lag';
-import type { PresenceState, StoneDrawnEvent } from '../../types/realtime';
+import type {
+  BingoCheckingEvent,
+  BingoResultEvent,
+  PresenceState,
+  StoneDrawnEvent,
+} from '../../types/realtime';
 import { classifyStoneEvent, decodeStoneDrawnEvent } from '../globe/lib/stoneSync';
 import { getRoomSyncData } from '../globe/drawService';
 import { getLobbyRoom, joinRoomByCode } from '../lobby/lobbyService';
@@ -26,6 +35,73 @@ function decodeRoomStatus(payload: unknown): RoomStatus | null {
   return isRoomStatus(status) ? status : null;
 }
 
+function isClaimedMode(value: unknown): value is ClaimedMode {
+  return value === 'line' || value === 'full_card';
+}
+
+function decodeBingoChecking(payload: unknown): BingoCheckingEvent | null {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+    return null;
+  }
+  const event = payload as Record<string, unknown>;
+  if (
+    typeof event.claim_id !== 'string' ||
+    typeof event.user_id !== 'string' ||
+    typeof event.nickname !== 'string' ||
+    typeof event.card_index !== 'number' ||
+    !isClaimedMode(event.claimed_mode)
+  ) {
+    return null;
+  }
+  return {
+    claim_id: event.claim_id,
+    user_id: event.user_id,
+    nickname: event.nickname,
+    card_index: event.card_index,
+    claimed_mode: event.claimed_mode,
+  };
+}
+
+function decodeBingoResult(payload: unknown): BingoResultEvent | null {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+    return null;
+  }
+  const event = payload as Record<string, unknown>;
+  if (
+    typeof event.claim_id !== 'string' ||
+    typeof event.user_id !== 'string' ||
+    typeof event.card_index !== 'number' ||
+    !isClaimedMode(event.claimed_mode) ||
+    typeof event.valid !== 'boolean' ||
+    (event.prize_id !== undefined &&
+      event.prize_id !== null &&
+      typeof event.prize_id !== 'string')
+  ) {
+    return null;
+  }
+  return {
+    claim_id: event.claim_id,
+    user_id: event.user_id,
+    card_index: event.card_index,
+    claimed_mode: event.claimed_mode,
+    valid: event.valid,
+    prize_id: event.prize_id as string | null | undefined,
+  };
+}
+
+function playBingoFeedback(): void {
+  const state = useRoomStore.getState();
+  if (state.isMuted || !state.audioReady || !audio.isReady()) return;
+
+  if (
+    'speechSynthesis' in window &&
+    (window.speechSynthesis.speaking || window.speechSynthesis.pending)
+  ) {
+    return;
+  }
+  audio.beep();
+}
+
 export function useRoom(code: string, userId: string) {
   const queryClient = useQueryClient();
   const [onlineAt] = useState(() => new Date().toISOString());
@@ -33,6 +109,12 @@ export function useRoom(code: string, userId: string) {
   const resetDrawState = useRoomStore((state) => state.resetDrawState);
   const setRoundStatus = useRoomStore((state) => state.setRoundStatus);
   const setSoundError = useRoomStore((state) => state.setSoundError);
+  const receiveBingoChecking = useRoomStore(
+    (state) => state.receiveBingoChecking,
+  );
+  const receiveBingoResult = useRoomStore(
+    (state) => state.receiveBingoResult,
+  );
 
   const roomQuery = useQuery({
     queryKey: ['room-lobby', code, userId],
@@ -166,18 +248,45 @@ export function useRoom(code: string, userId: string) {
       if (!status) return;
       setRoundStatus(status);
       void refetchSnapshot();
+      void refreshRoom();
     },
-    [refetchSnapshot, setRoundStatus],
+    [refreshRoom, refetchSnapshot, setRoundStatus],
+  );
+  const onBingoCheckingPayload = useCallback(
+    (payload: unknown) => {
+      const event = decodeBingoChecking(payload);
+      if (!event) return;
+      receiveBingoChecking(event);
+      playBingoFeedback();
+    },
+    [receiveBingoChecking],
+  );
+  const onBingoResultPayload = useCallback(
+    (payload: unknown) => {
+      const event = decodeBingoResult(payload);
+      if (!event) return;
+      receiveBingoResult(event);
+      if (event.valid) playBingoFeedback();
+    },
+    [receiveBingoResult],
   );
   const handlers = useMemo(
     () => ({
+      onBingoChecking: onBingoCheckingPayload,
+      onBingoResult: onBingoResultPayload,
       onStoneDrawn: onStonePayload,
       onRoomStatusChanged: onStatusPayload,
       onSubscribed: () => {
         void refetchSnapshot();
       },
     }),
-    [onStatusPayload, onStonePayload, refetchSnapshot],
+    [
+      onBingoCheckingPayload,
+      onBingoResultPayload,
+      onStatusPayload,
+      onStonePayload,
+      refetchSnapshot,
+    ],
   );
 
   useRoomChannel(roomId, presence, refreshMembers, handlers);

@@ -1,7 +1,7 @@
 import type {
   CardGrid,
+  ClaimedMode,
   DrawMode,
-  Json,
   RoomStatus,
   WinMode,
 } from './domain';
@@ -36,6 +36,20 @@ export type GeneratedCard = {
   card_index: number;
   grid: CardGrid;
   marked_numbers: number[];
+};
+
+export type ClaimBingoResult = {
+  claim_id: string;
+  valid: boolean;
+  reason: 'not_complete' | 'no_slot_left' | null;
+  claimed_mode: ClaimedMode;
+  prize_id: string | null;
+  duplicate: boolean;
+};
+
+export type ResetRoundResult = {
+  round_id: string;
+  round_number: number;
 };
 
 export type RoomSnapshot = {
@@ -105,10 +119,10 @@ export type RpcContracts = {
     Args: {
       round_id: string;
       card_id: string;
-      claimed_mode: WinMode;
+      claimed_mode: ClaimedMode;
       idempotency_key: string;
     };
-    Returns: Json;
+    Returns: ClaimBingoResult;
   };
   get_room_snapshot: {
     Args: { room_id: string };
@@ -120,7 +134,7 @@ export type RpcContracts = {
   };
   reset_round: {
     Args: { room_id: string };
-    Returns: boolean;
+    Returns: ResetRoundResult;
   };
   reset_room_stats: {
     Args: { room_id: string };

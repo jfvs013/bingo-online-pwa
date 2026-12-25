@@ -4,6 +4,7 @@ import type {
   PlayerRole,
   RoundStatus,
   RoomStatus,
+  WinRules,
 } from '../../types/domain';
 import type {
   CreateRoomPayload,
@@ -25,6 +26,7 @@ export interface LobbyRoom {
   max_players: number;
   mode: BingoMode;
   auto_mark: boolean;
+  win_rules: WinRules;
   status: RoomStatus;
   currentRound: {
     id: string;
@@ -56,7 +58,7 @@ export async function getLobbyRoom(roomId: string): Promise<LobbyRoom> {
   const supabase = getSupabaseClient();
   const { data: room, error: roomError } = await supabase
     .from('rooms')
-    .select('id,code,host_id,max_players,mode,auto_mark,status')
+    .select('id,code,host_id,max_players,mode,auto_mark,win_rules,status')
     .eq('id', roomId)
     .single();
 

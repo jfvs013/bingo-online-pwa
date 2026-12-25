@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   generateCard,
@@ -10,7 +16,12 @@ import { toggleMark } from './lib/marks';
 
 const pendingMarksByCard = new Map<string, number[]>();
 
-export function useMyCard(roundId: string, userId: string, autoMark: boolean) {
+export function useMyCard(
+  roundId: string,
+  userId: string,
+  autoMark: boolean,
+  autoGenerate = false,
+) {
   const queryClient = useQueryClient();
   const pendingKey = `${userId}:${roundId}`;
   const queryKey = useMemo(
@@ -25,6 +36,7 @@ export function useMyCard(roundId: string, userId: string, autoMark: boolean) {
   const isFlushing = useRef(false);
   const [hasPendingSync, setHasPendingSync] = useState(false);
   const [markError, setMarkError] = useState<string | null>(null);
+  const autoGenerateAttempted = useRef(false);
 
   const cardQuery = useQuery({
     queryKey,
@@ -118,6 +130,41 @@ export function useMyCard(roundId: string, userId: string, autoMark: boolean) {
       setHasPendingSync(false);
     },
   });
+  const {
+    mutate: mutateGenerate,
+    isError: generateFailed,
+    isPending: isGenerating,
+    error: generateError,
+  } = generateMutation;
+
+  const generate = useCallback(() => {
+    mutateGenerate();
+  }, [mutateGenerate]);
+
+  useEffect(() => {
+    if (
+      !autoGenerate ||
+      autoGenerateAttempted.current ||
+      cardQuery.isPending ||
+      cardQuery.isError ||
+      cardQuery.data ||
+      isGenerating ||
+      generateFailed
+    ) {
+      return;
+    }
+
+    autoGenerateAttempted.current = true;
+    generate();
+  }, [
+    autoGenerate,
+    cardQuery.data,
+    cardQuery.isError,
+    cardQuery.isPending,
+    generate,
+    generateFailed,
+    isGenerating,
+  ]);
 
   const toggleNumber = useCallback(
     (number: number) => {
@@ -173,10 +220,10 @@ export function useMyCard(roundId: string, userId: string, autoMark: boolean) {
     cardError: cardQuery.error,
     hasPendingSync,
     isLoading: cardQuery.isPending,
-    isGenerating: generateMutation.isPending,
+    isGenerating,
     markError,
-    generateError: generateMutation.error,
-    generate: () => generateMutation.mutate(),
+    generateError,
+    generate,
     refetch: () => cardQuery.refetch(),
     toggleNumber,
   };

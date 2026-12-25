@@ -1,7 +1,7 @@
 import type {
+  ClaimedMode,
   PlayerRole,
   RoomStatus,
-  WinMode,
 } from './domain';
 
 export type PresenceState = {
@@ -29,16 +29,16 @@ export interface BingoCheckingEvent {
   user_id: string;
   nickname: string;
   card_index: number;
-  claimed_mode: WinMode;
+  claimed_mode: ClaimedMode;
 }
 
 export interface BingoResultEvent {
   claim_id: string;
   user_id: string;
   card_index: number;
-  claimed_mode: WinMode;
+  claimed_mode: ClaimedMode;
   valid: boolean;
-  prize_id?: string;
+  prize_id?: string | null;
 }
 
 export interface ReactionSentEvent {

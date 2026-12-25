@@ -1,7 +1,17 @@
 import { create } from 'zustand';
 import type { RoomStatus } from '../../types/domain';
-import type { StoneDrawnEvent } from '../../types/realtime';
+import type {
+  BingoCheckingEvent,
+  BingoResultEvent,
+  StoneDrawnEvent,
+} from '../../types/realtime';
 import type { RoomSnapshot } from '../../types/rpc';
+
+export interface QueuedBingoNotice {
+  checking: BingoCheckingEvent;
+  result: BingoResultEvent | null;
+  queuedAtMs: number;
+}
 
 export type RoomConnectionStatus =
   | 'disconnected'
@@ -23,6 +33,8 @@ interface RoomState {
   volume: number;
   audioReady: boolean;
   soundError: string | null;
+  bingoQueue: QueuedBingoNotice[];
+  pendingBingoChecks: string[];
   setOnlineUserIds: (userIds: string[]) => void;
   setConnectionStatus: (status: RoomConnectionStatus) => void;
   setSnapshot: (snapshot: RoomSnapshot, serverOffsetMs: number) => void;
@@ -33,6 +45,9 @@ interface RoomState {
   setVolume: (volume: number) => void;
   setAudioReady: (ready: boolean) => void;
   setSoundError: (message: string | null) => void;
+  receiveBingoChecking: (event: BingoCheckingEvent) => void;
+  receiveBingoResult: (event: BingoResultEvent) => void;
+  dismissBingoNotice: (claimId: string) => void;
 }
 
 export const useRoomStore = create<RoomState>((set) => ({
@@ -49,17 +64,27 @@ export const useRoomStore = create<RoomState>((set) => ({
   volume: 0.6,
   audioReady: false,
   soundError: null,
+  bingoQueue: [],
+  pendingBingoChecks: [],
   setOnlineUserIds: (onlineUserIds) => set({ onlineUserIds }),
   setConnectionStatus: (connectionStatus) => set({ connectionStatus }),
   setSnapshot: (snapshot, serverOffsetMs) =>
-    set({
-      currentRoundId: snapshot.round.id,
-      roundStatus: snapshot.round.status,
-      currentNumber: snapshot.recent_numbers[0] ?? null,
-      totalDrawn: snapshot.total_drawn,
-      recentNumbers: snapshot.recent_numbers,
-      drawnNumbers: snapshot.drawn_numbers,
-      serverOffsetMs,
+    set((state) => {
+      const roundChanged =
+        state.currentRoundId !== null &&
+        state.currentRoundId !== snapshot.round.id;
+      return {
+        currentRoundId: snapshot.round.id,
+        roundStatus: snapshot.round.status,
+        currentNumber: snapshot.recent_numbers[0] ?? null,
+        totalDrawn: snapshot.total_drawn,
+        recentNumbers: snapshot.recent_numbers,
+        drawnNumbers: snapshot.drawn_numbers,
+        serverOffsetMs,
+        ...(roundChanged
+          ? { bingoQueue: [], pendingBingoChecks: [] }
+          : {}),
+      };
     }),
   applyStone: (event, historyCount) =>
     set((state) => {
@@ -85,10 +110,81 @@ export const useRoomStore = create<RoomState>((set) => ({
       recentNumbers: [],
       drawnNumbers: null,
       serverOffsetMs: 0,
+      bingoQueue: [],
+      pendingBingoChecks: [],
     }),
   setRoundStatus: (roundStatus) => set({ roundStatus }),
   setMuted: (isMuted) => set({ isMuted }),
   setVolume: (volume) => set({ volume: Math.min(1, Math.max(0, volume)) }),
   setAudioReady: (audioReady) => set({ audioReady }),
   setSoundError: (soundError) => set({ soundError }),
+  receiveBingoChecking: (event) =>
+    set((state) => {
+      const existing = state.bingoQueue.find(
+        (notice) => notice.checking.claim_id === event.claim_id,
+      );
+      const bingoQueue = existing
+        ? state.bingoQueue.map((notice) =>
+            notice.checking.claim_id === event.claim_id
+              ? { ...notice, checking: event }
+              : notice,
+          )
+        : [
+            ...state.bingoQueue,
+            {
+              checking: event,
+              result: null,
+              queuedAtMs: Date.now(),
+            },
+          ];
+      const alreadyReceivedResult = existing?.result !== null && existing !== undefined;
+      return {
+        bingoQueue,
+        pendingBingoChecks: alreadyReceivedResult
+          ? state.pendingBingoChecks.filter(
+              (claimId) => claimId !== event.claim_id,
+            )
+          : state.pendingBingoChecks.includes(event.claim_id)
+            ? state.pendingBingoChecks
+            : [...state.pendingBingoChecks, event.claim_id],
+      };
+    }),
+  receiveBingoResult: (event) =>
+    set((state) => {
+      const existing = state.bingoQueue.some(
+        (notice) => notice.checking.claim_id === event.claim_id,
+      );
+      const bingoQueue = existing
+        ? state.bingoQueue.map((notice) =>
+            notice.checking.claim_id === event.claim_id
+              ? { ...notice, result: event }
+              : notice,
+          )
+        : [
+            ...state.bingoQueue,
+            {
+              checking: {
+                claim_id: event.claim_id,
+                user_id: event.user_id,
+                nickname: 'Jogador',
+                card_index: event.card_index,
+                claimed_mode: event.claimed_mode,
+              },
+              result: event,
+              queuedAtMs: Date.now(),
+            },
+          ];
+      return {
+        bingoQueue,
+        pendingBingoChecks: state.pendingBingoChecks.filter(
+          (claimId) => claimId !== event.claim_id,
+        ),
+      };
+    }),
+  dismissBingoNotice: (claimId) =>
+    set((state) => ({
+      bingoQueue: state.bingoQueue.filter(
+        (notice) => notice.checking.claim_id !== claimId,
+      ),
+    })),
 }));

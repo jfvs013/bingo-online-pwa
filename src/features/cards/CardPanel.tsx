@@ -1,7 +1,8 @@
-import type { RoundStatus } from '../../types/domain';
+import type { RoundStatus, WinRules } from '../../types/domain';
 import { getCardErrorMessage } from './cardsService';
 import { BingoCard75 } from './BingoCard75';
 import { BingoCard90 } from './BingoCard90';
+import { ClaimButton } from './ClaimButton';
 import { useMyCard } from './useMyCard';
 
 interface CardPanelProps {
@@ -11,6 +12,8 @@ interface CardPanelProps {
   roundStatus: RoundStatus;
   autoMark: boolean;
   currentNumber: number | null;
+  nickname: string;
+  winRules: WinRules;
 }
 
 export function CardPanel({
@@ -20,8 +23,15 @@ export function CardPanel({
   roundStatus,
   autoMark,
   currentNumber,
+  nickname,
+  winRules,
 }: CardPanelProps) {
-  const cardState = useMyCard(roundId, userId, autoMark);
+  const cardState = useMyCard(
+    roundId,
+    userId,
+    autoMark,
+    roundNumber > 1 && roundStatus !== 'finished',
+  );
 
   if (cardState.isLoading) {
     return (
@@ -126,6 +136,26 @@ export function CardPanel({
           readOnly={readOnly}
         />
       )}
+      <div className="claim-actions" aria-label="Conferir BINGO">
+        <ClaimButton
+          card={card}
+          mode="line"
+          nickname={nickname}
+          roundId={roundId}
+          roundStatus={roundStatus}
+          userId={userId}
+          winRules={winRules}
+        />
+        <ClaimButton
+          card={card}
+          mode="full_card"
+          nickname={nickname}
+          roundId={roundId}
+          roundStatus={roundStatus}
+          userId={userId}
+          winRules={winRules}
+        />
+      </div>
       {cardState.hasPendingSync && (
         <p className="form-message form-message--pending" role="status">
           Marcações pendentes; serão reenviadas quando a conexão voltar.

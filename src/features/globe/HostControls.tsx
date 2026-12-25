@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { RoomStatus } from '../../types/domain';
 import type { StoneDrawnEvent } from '../../types/realtime';
-import { getDrawErrorMessage, setRoomStatus } from './drawService';
+import { getDrawErrorMessage, resetRound, setRoomStatus } from './drawService';
 import { useAutoDraw } from './useAutoDraw';
 import { useDraw } from './useDraw';
+import { useRoomStore } from '../room/roomStore';
 
 interface HostControlsProps {
   roomId: string;
@@ -31,13 +32,21 @@ export function HostControls({
   onRefreshSnapshot,
 }: HostControlsProps) {
   const draw = useDraw(roomId, roundId, onStoneDrawn);
-  const autoError = useAutoDraw(
-    drawMode === 'auto' && status === 'playing',
-    autoIntervalSec,
-    draw.drawAsync,
+  const [activeDrawMode, setActiveDrawMode] = useState(drawMode);
+  const pendingBingoChecks = useRoomStore(
+    (state) => state.pendingBingoChecks.length > 0,
   );
   const [statusError, setStatusError] = useState<unknown>(null);
   const [isChangingStatus, setIsChangingStatus] = useState(false);
+  const [resetError, setResetError] = useState<unknown>(null);
+  const autoError = useAutoDraw(
+    activeDrawMode === 'auto' &&
+      status === 'playing' &&
+      !isChangingStatus &&
+      !pendingBingoChecks,
+    autoIntervalSec,
+    draw.drawAsync,
+  );
 
   const changeStatus = async (nextStatus: RoomStatus) => {
     setStatusError(null);
@@ -52,13 +61,53 @@ export function HostControls({
     }
   };
 
-  const activeError = statusError ?? autoError ?? draw.error;
+  const startNewRound = async () => {
+    if (
+      !window.confirm(
+        'Iniciar uma nova rodada? O histórico e as cartelas desta rodada serão encerrados.',
+      )
+    ) {
+      return;
+    }
+
+    setResetError(null);
+    setIsChangingStatus(true);
+    try {
+      await resetRound(roomId);
+      await onRefreshSnapshot();
+    } catch (error) {
+      setResetError(error);
+    } finally {
+      setIsChangingStatus(false);
+    }
+  };
+
+  const activeError = statusError ?? resetError ?? autoError ?? draw.error;
   const isTooSoon = isDrawTooSoon(activeError);
 
   return (
     <section className="status-card host-controls" aria-labelledby="host-controls-title">
       <p className="eyebrow">Controles exclusivos</p>
       <h2 id="host-controls-title">Host</h2>
+      <div className="draw-mode-controls" aria-label="Modo de sorteio">
+        <span>Modo:</span>
+        <button
+          aria-pressed={activeDrawMode === 'manual'}
+          className="secondary-button"
+          onClick={() => setActiveDrawMode('manual')}
+          type="button"
+        >
+          Manual
+        </button>
+        <button
+          aria-pressed={activeDrawMode === 'auto'}
+          className="secondary-button"
+          onClick={() => setActiveDrawMode('auto')}
+          type="button"
+        >
+          Automático
+        </button>
+      </div>
       <div className="host-control-actions">
         {status === 'lobby' && (
           <button
@@ -110,24 +159,37 @@ export function HostControls({
             </button>
           </>
         )}
-        {status === 'finished' && (
-          <p className="helper-copy">Rodada encerrada.</p>
+        {status !== 'lobby' && (
+          <button
+            className="action-button"
+            disabled={isChangingStatus}
+            onClick={() => void startNewRound()}
+            type="button"
+          >
+            {isChangingStatus ? 'Criando rodada…' : 'Nova rodada'}
+          </button>
         )}
       </div>
 
-      {status === 'playing' && drawMode === 'manual' && (
+      {status === 'playing' && activeDrawMode === 'manual' && (
         <button
           className="action-button draw-button"
-          disabled={draw.isDrawing}
+          disabled={draw.isDrawing || isChangingStatus || pendingBingoChecks}
           onClick={draw.requestDraw}
           type="button"
         >
-          {draw.isDrawing ? 'Sorteando…' : `Sortear próxima pedra (${mode})`}
+          {pendingBingoChecks
+            ? 'Aguardando conferência…'
+            : draw.isDrawing
+              ? 'Sorteando…'
+              : `Sortear próxima pedra (${mode})`}
         </button>
       )}
-      {status === 'playing' && drawMode === 'auto' && (
+      {status === 'playing' && activeDrawMode === 'auto' && (
         <p className="helper-copy" role="status">
-          Sorteio automático: próxima pedra em até {autoIntervalSec} segundos.
+          {pendingBingoChecks
+            ? 'Sorteio automático pausado durante a conferência.'
+            : `Sorteio automático: próxima pedra em até ${autoIntervalSec} segundos.`}
         </p>
       )}
       {activeError && (

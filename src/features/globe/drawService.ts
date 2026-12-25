@@ -2,7 +2,7 @@ import { getSupabaseClient } from '../../lib/supabase/client';
 import { estimateServerOffset } from '../../lib/tts/lag';
 import type { RoomStatus } from '../../types/domain';
 import type { StoneDrawnEvent } from '../../types/realtime';
-import type { RoomSnapshot } from '../../types/rpc';
+import type { ResetRoundResult, RoomSnapshot } from '../../types/rpc';
 
 export interface RoomSyncData {
   snapshot: RoomSnapshot;
@@ -51,6 +51,15 @@ export async function setRoomStatus(
   if (error) throw error;
 }
 
+export async function resetRound(roomId: string): Promise<ResetRoundResult> {
+  const { data, error } = await getSupabaseClient().rpc('reset_round', {
+    room_id: roomId,
+  });
+  if (error) throw error;
+  if (!data) throw new Error('O servidor não retornou a nova rodada.');
+  return data;
+}
+
 export async function getRoomSnapshot(roomId: string): Promise<RoomSnapshot> {
   const { data, error } = await getSupabaseClient().rpc('get_room_snapshot', {
     room_id: roomId,
@@ -85,7 +94,7 @@ export function getDrawErrorMessage(error: unknown): string {
     return 'Entre novamente para controlar esta rodada.';
   }
   if (message.includes('not_host')) {
-    return 'Somente o host pode controlar o sorteio.';
+    return 'Somente o host pode controlar esta rodada.';
   }
   if (message.includes('draw_too_soon')) {
     return 'Aguarde o intervalo mínimo antes do próximo sorteio.';
@@ -98,6 +107,9 @@ export function getDrawErrorMessage(error: unknown): string {
   }
   if (message.includes('invalid_status_transition')) {
     return 'Essa mudança de estado não é permitida.';
+  }
+  if (message.includes('round_not_found') || message.includes('room_not_found')) {
+    return 'Não foi possível localizar a rodada ou sala atual.';
   }
   if (message.includes('fetch') || error instanceof TypeError) {
     return 'Falha de conexão. Verifique a internet e tente novamente.';

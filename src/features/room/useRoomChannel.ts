@@ -11,6 +11,8 @@ const MAX_RETRY_DELAY_MS = 10_000;
 export interface RoomChannelHandlers {
   onStoneDrawn: (payload: unknown) => void;
   onRoomStatusChanged: (payload: unknown) => void;
+  onBingoChecking: (payload: unknown) => void;
+  onBingoResult: (payload: unknown) => void;
   onSubscribed: () => void;
 }
 
@@ -100,6 +102,16 @@ export function useRoomChannel(
             if (!active || channel !== nextChannel) return;
             const payload: unknown = message.payload;
             handlersRef.current.onRoomStatusChanged(payload);
+          })
+          .on('broadcast', { event: 'BINGO_CHECKING' }, (message) => {
+            if (!active || channel !== nextChannel) return;
+            const payload: unknown = message.payload;
+            handlersRef.current.onBingoChecking(payload);
+          })
+          .on('broadcast', { event: 'BINGO_RESULT' }, (message) => {
+            if (!active || channel !== nextChannel) return;
+            const payload: unknown = message.payload;
+            handlersRef.current.onBingoResult(payload);
           })
           .subscribe((status) => {
             if (!active || channel !== nextChannel) return;

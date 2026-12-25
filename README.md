@@ -24,6 +24,8 @@ O cliente usa somente a anon/publishable key no frontend. Nunca configure `SUPAB
 
 O build de produção gera os artefatos PWA em `dist/`. Respostas das rotas Supabase REST, Auth e Realtime não são armazenadas em cache pelo service worker.
 
+Testes opcionais contra Supabase local usam usuários anônimos reais. Configure `SUPABASE_TEST_URL=http://127.0.0.1:54321` e `SUPABASE_TEST_ANON_KEY` com a anon key local; execute `npx vitest run tests/integration/antifraud.test.ts`. Sem ambas as variáveis, a suíte é explicitamente pulada com aviso. A suíte recusa qualquer URL que não seja loopback; nunca use credenciais ou projeto de produção.
+
 ## Banco de dados
 
 O schema, as políticas RLS, a view segura, os buckets e o catálogo inicial estão versionados em `supabase/migrations/` e `supabase/seed.sql`. Aplique todas as migrations pendentes em ordem cronológica antes do seed.
@@ -38,6 +40,14 @@ O schema, as políticas RLS, a view segura, os buckets e o catálogo inicial est
 - No painel Supabase, mantenha desativado o acesso a canais Realtime públicos; a aplicação usa canais privados.
 
 Não conceda acesso direto do cliente às tabelas `prizes`, `claims` ou `rounds.drawn_numbers`. Toda alteração de schema deve entrar em uma migration nova.
+
+## Deploy e smoke test (MVP-08)
+
+O projeto inclui `vercel.json` para que rotas como `/room/CODIGO` retornem o shell da SPA. Configure `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` e, opcionalmente, `VITE_SENTRY_DSN` nas variáveis de ambiente do projeto Vercel; o build é `npm run build` e a saída é `dist/`. Nunca configure `SUPABASE_SERVICE_ROLE_KEY` no frontend ou no host estático.
+
+Antes do primeiro uso público, habilite Email, Google e Anonymous Sign-Ins no Supabase e configure o Site URL e Redirect URLs para o domínio HTTPS publicado. Preserve Realtime privado. O roteiro completo de configuração, segurança e partida com quatro pessoas está em [docs/SMOKE_TEST.md](./docs/SMOKE_TEST.md).
+
+**Não execute `supabase db push` em produção nem publique o deploy até haver confirmação explícita.** As instruções são documentação; este trabalho não aplicou migrations remotas nem publicou o app.
 
 ## Configuração de autenticação (MVP-03)
 

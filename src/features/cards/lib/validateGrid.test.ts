@@ -40,6 +40,10 @@ describe('isCardGrid', () => {
     const duplicate = structuredClone(valid75);
     duplicate.cells[1][0] = 1;
     expect(isCardGrid(duplicate)).toBe(false);
+
+    const wrongShape = structuredClone(valid75);
+    wrongShape.cells.pop();
+    expect(isCardGrid(wrongShape)).toBe(false);
   });
 
   it('rejects 90 rows with wrong counts, ordering, or column ranges', () => {
@@ -54,6 +58,10 @@ describe('isCardGrid', () => {
     const wrongRange = structuredClone(valid90);
     wrongRange.cells[0][1] = 20;
     expect(isCardGrid(wrongRange)).toBe(false);
+
+    const duplicate = structuredClone(valid90);
+    duplicate.cells[2][0] = 1;
+    expect(isCardGrid(duplicate)).toBe(false);
   });
 
   it('throws an explicit error for malformed input', () => {

@@ -14,4 +14,9 @@ describe('TTS timing', () => {
   it('accounts for the server offset when deciding whether to speak', () => {
     expect(shouldSpeakStone(1000, 2000, 10, 6001)).toBe(false);
   });
+
+  it('rejects a non-finite timing sample and accepts the exact lag threshold', () => {
+    expect(shouldSpeakStone(1000, 0, 10, Number.NaN)).toBe(false);
+    expect(shouldSpeakStone(1000, 0, 10, 8000)).toBe(true);
+  });
 });

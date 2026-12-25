@@ -10,6 +10,7 @@ interface CardPanelProps {
   roundNumber: number;
   roundStatus: RoundStatus;
   autoMark: boolean;
+  currentNumber: number | null;
 }
 
 export function CardPanel({
@@ -18,6 +19,7 @@ export function CardPanel({
   roundNumber,
   roundStatus,
   autoMark,
+  currentNumber,
 }: CardPanelProps) {
   const cardState = useMyCard(roundId, userId, autoMark);
 
@@ -52,6 +54,11 @@ export function CardPanel({
       <section className="status-card card-panel" aria-labelledby="card-title">
         <p className="eyebrow">Rodada {roundNumber}</p>
         <h2 id="card-title">Sua cartela</h2>
+        {currentNumber !== null && (
+          <p className="card-current-stone">
+            Pedra atual: <strong>{currentNumber}</strong>
+          </p>
+        )}
         <p className="helper-copy">
           {roundStatus === 'finished'
             ? 'A rodada terminou e não há uma cartela para exibir.'
@@ -91,6 +98,11 @@ export function CardPanel({
           {card.marked_numbers.length} / {grid.mode === '75' ? 24 : 15} marcados
         </span>
       </div>
+      {currentNumber !== null && (
+        <p className="card-current-stone">
+          Pedra atual: <strong>{currentNumber}</strong>
+        </p>
+      )}
       {autoMark && (
         <p className="helper-copy">
           Marcação automática ativa: sua cartela é somente leitura.

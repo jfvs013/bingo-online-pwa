@@ -30,9 +30,10 @@ O schema, as políticas RLS, a view segura, os buckets e o catálogo inicial est
 
 - Local: `supabase start` e `supabase db reset` (aplica migrations e seed).
 - Remoto: vincule o projeto com `supabase link --project-ref <project-ref>` e execute `supabase db push --include-seed`.
-- SQL Editor: execute `20261224000001_init.sql`, `20261224000002_profile_auth_fields.sql`, `20261224000003_rooms_rpcs.sql`, `20261224000004_cards_rpcs.sql`, e por último `supabase/seed.sql`.
+- SQL Editor: execute `20261224000001_init.sql`, `20261224000002_profile_auth_fields.sql`, `20261224000003_rooms_rpcs.sql`, `20261224000004_cards_rpcs.sql`, `20261224000005_draw_rpcs.sql`, e por último `supabase/seed.sql`.
 - Roteiro de autorização: execute `supabase/tests/rls_checks.sql` contra o banco local como `postgres`; o script simula dois usuários dentro de uma transação e reverte os dados ao final.
 - Cartelas: execute `supabase/tests/cards_checks.sql` contra o banco local como `postgres`; o script verifica 1.000 grades de cada modo, gera 50 cartelas únicas na mesma rodada e testa idempotência, revertendo os dados ao final.
+- Sorteio: execute `supabase/tests/draw_checks.sql` contra o banco local como `postgres`; o script verifica autorização do host, intervalo mínimo, status da rodada, ausência de repetição e privacidade da grade completa.
 - No painel Supabase, mantenha desativado o acesso a canais Realtime públicos; a aplicação usa canais privados.
 
 Não conceda acesso direto do cliente às tabelas `prizes`, `claims` ou `rounds.drawn_numbers`. Toda alteração de schema deve entrar em uma migration nova.
@@ -52,3 +53,9 @@ Antes de abrir o login anônimo ao público, habilite CAPTCHA e configure limite
 ## Salas e convites (MVP-04)
 
 A migration `20261224000003_rooms_rpcs.sql` cria as RPCs de criar e entrar em salas. A interface de convites mostra um QR Code para o link da sala e oferece código/link copiáveis, com fallback para seleção manual quando Clipboard/Share não estiver disponível.
+
+## Sorteio e globo (MVP-06)
+
+A migration `20261224000005_draw_rpcs.sql` implementa o sorteio e o estado da rodada no servidor. A locução e o globo do cliente apenas refletem os eventos privados do servidor; a grade completa do sorteio só é recebida e montada para o host.
+
+O globo foi reimplementado em React/CSS com base em uma referência visual de [globo-virtual](https://github.com/andjeckson/globo-virtual). Nenhum código ou asset do projeto de referência foi copiado.

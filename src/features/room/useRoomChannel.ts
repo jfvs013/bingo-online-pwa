@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { getSupabaseClient } from '../../lib/supabase/client';
 import type { PresenceState } from '../../types/realtime';
@@ -8,15 +8,24 @@ const PRESENCE_REFETCH_DEBOUNCE_MS = 250;
 const INITIAL_RETRY_DELAY_MS = 1_000;
 const MAX_RETRY_DELAY_MS = 10_000;
 
+export interface RoomChannelHandlers {
+  onStoneDrawn: (payload: unknown) => void;
+  onRoomStatusChanged: (payload: unknown) => void;
+  onSubscribed: () => void;
+}
+
 export function useRoomChannel(
   roomId: string | null,
   presence: PresenceState | null,
   onPresenceChange: () => void,
+  handlers: RoomChannelHandlers,
 ) {
   const setOnlineUserIds = useRoomStore((state) => state.setOnlineUserIds);
   const setConnectionStatus = useRoomStore(
     (state) => state.setConnectionStatus,
   );
+  const handlersRef = useRef(handlers);
+  handlersRef.current = handlers;
 
   useEffect(() => {
     if (!roomId || !presence) {
@@ -82,12 +91,23 @@ export function useRoomChannel(
             ]);
             schedulePresenceRefetch();
           })
+          .on('broadcast', { event: 'STONE_DRAWN' }, (message) => {
+            if (!active || channel !== nextChannel) return;
+            const payload: unknown = message.payload;
+            handlersRef.current.onStoneDrawn(payload);
+          })
+          .on('broadcast', { event: 'ROOM_STATUS_CHANGED' }, (message) => {
+            if (!active || channel !== nextChannel) return;
+            const payload: unknown = message.payload;
+            handlersRef.current.onRoomStatusChanged(payload);
+          })
           .subscribe((status) => {
             if (!active || channel !== nextChannel) return;
 
             if (status === 'SUBSCRIBED') {
               retryDelay = INITIAL_RETRY_DELAY_MS;
               setConnectionStatus('connected');
+              handlersRef.current.onSubscribed();
               void nextChannel
                 .track(currentPresence)
                 .then(schedulePresenceRefetch)

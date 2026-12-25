@@ -1,4 +1,11 @@
-import type { CardGrid, Json, WinMode } from './domain';
+import type {
+  CardGrid,
+  DrawMode,
+  Json,
+  RoomStatus,
+  WinMode,
+} from './domain';
+import type { StoneDrawnEvent } from './realtime';
 
 export type CreateRoomPayload = {
   mode: '75' | '90';
@@ -31,6 +38,44 @@ export type GeneratedCard = {
   marked_numbers: number[];
 };
 
+export type RoomSnapshot = {
+  server_now_ms: number;
+  room: {
+    id: string;
+    host_id: string;
+    mode: '75' | '90';
+    draw_mode: DrawMode;
+    auto_interval_sec: number;
+    min_delay_sec: number;
+    history_count: number;
+    auto_mark: boolean;
+    status: RoomStatus;
+  };
+  round: {
+    id: string;
+    round_number: number;
+    status: RoomStatus;
+    last_drawn_at: string | null;
+  };
+  my_cards: GeneratedCard[];
+  recent_numbers: number[];
+  total_drawn: number;
+  drawn_numbers: number[] | null;
+  public_prizes: Array<{
+    id: string;
+    room_id: string;
+    round_id: string;
+    win_mode: WinMode;
+    slot_index: number;
+    prize_type: 'physical' | 'cash';
+    title: string;
+    cash_amount: number | null;
+    reveal_mode: 'on_click' | 'on_win';
+    is_revealed: boolean;
+    winner_user_id: string | null;
+  }>;
+};
+
 export type RpcContracts = {
   create_room: {
     Args: { payload: CreateRoomPayload };
@@ -46,7 +91,15 @@ export type RpcContracts = {
   };
   draw_next_stone: {
     Args: { room_id: string; round_id: string };
-    Returns: Json;
+    Returns: StoneDrawnEvent;
+  };
+  set_room_status: {
+    Args: { room_id: string; status: RoomStatus };
+    Returns: undefined;
+  };
+  get_server_time_ms: {
+    Args: Record<string, never>;
+    Returns: number;
   };
   claim_bingo: {
     Args: {
@@ -59,7 +112,7 @@ export type RpcContracts = {
   };
   get_room_snapshot: {
     Args: { room_id: string };
-    Returns: Json;
+    Returns: RoomSnapshot;
   };
   get_prize_signed_url: {
     Args: { prize_id: string };

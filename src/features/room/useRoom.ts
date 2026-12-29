@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ROOM_STATUSES,
@@ -14,11 +14,18 @@ import type {
   PresenceState,
   StoneDrawnEvent,
 } from '../../types/realtime';
+import type { RoomSnapshot } from '../../types/rpc';
 import { classifyStoneEvent, decodeStoneDrawnEvent } from '../globe/lib/stoneSync';
 import { getRoomSyncData } from '../globe/drawService';
 import { getLobbyRoom, joinRoomByCode } from '../lobby/lobbyService';
-import { useRoomStore } from './roomStore';
+import { shouldApplySnapshot, useRoomStore } from './roomStore';
 import { useRoomChannel } from './useRoomChannel';
+import { useRoomResync } from './useRoomResync';
+import { markQueue } from '../../lib/offline/markQueue';
+import {
+  reportConnectionFailure,
+  reportConnectionSuccess,
+} from '../../lib/network/connectionStore';
 
 function isRoomStatus(value: unknown): value is RoomStatus {
   return (
@@ -102,10 +109,27 @@ function playBingoFeedback(): void {
   audio.beep();
 }
 
+function addQueuedMarksToSnapshot(
+  snapshot: RoomSnapshot,
+  userId: string,
+): RoomSnapshot {
+  if (snapshot.room.auto_mark) return snapshot;
+  return {
+    ...snapshot,
+    my_cards: snapshot.my_cards.map((card) => {
+      const queued = markQueue.get(userId, snapshot.round.id, card.id);
+      return queued
+        ? { ...card, marked_numbers: queued.markedNumbers }
+        : card;
+    }),
+  };
+}
+
 export function useRoom(code: string, userId: string) {
   const queryClient = useQueryClient();
   const [onlineAt] = useState(() => new Date().toISOString());
   const setSnapshot = useRoomStore((state) => state.setSnapshot);
+  const roomSnapshot = useRoomStore((state) => state.roomSnapshot);
   const resetDrawState = useRoomStore((state) => state.resetDrawState);
   const setRoundStatus = useRoomStore((state) => state.setRoundStatus);
   const setSoundError = useRoomStore((state) => state.setSoundError);
@@ -119,8 +143,15 @@ export function useRoom(code: string, userId: string) {
   const roomQuery = useQuery({
     queryKey: ['room-lobby', code, userId],
     queryFn: async () => {
-      const joinedRoom = await joinRoomByCode(code);
-      return getLobbyRoom(joinedRoom.room_id);
+      try {
+        const joinedRoom = await joinRoomByCode(code);
+        const room = await getLobbyRoom(joinedRoom.room_id);
+        reportConnectionSuccess();
+        return room;
+      } catch (error) {
+        reportConnectionFailure(error);
+        throw error;
+      }
     },
     enabled: Boolean(code && userId),
   });
@@ -129,12 +160,21 @@ export function useRoom(code: string, userId: string) {
     queryKey: ['room-snapshot', roomId, userId],
     queryFn: () => {
       if (!roomId) throw new Error('A sala não está disponível.');
-      return getRoomSyncData(roomId);
+      return getRoomSyncData(roomId)
+        .then((data) => {
+          reportConnectionSuccess();
+          return data;
+        })
+        .catch((error: unknown) => {
+          reportConnectionFailure(error);
+          throw error;
+        });
     },
     enabled: Boolean(roomId),
   });
   const snapshotData = snapshotQuery.data;
   const refetchSnapshot = snapshotQuery.refetch;
+  const snapshotRefreshRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     cancelPendingSpeech();
@@ -143,18 +183,52 @@ export function useRoom(code: string, userId: string) {
 
   useEffect(() => {
     if (snapshotData) {
+      const current = useRoomStore.getState();
+      if (!shouldApplySnapshot(current, snapshotData.snapshot)) return;
       if (
-        useRoomStore.getState().currentRoundId !== null &&
-        useRoomStore.getState().currentRoundId !== snapshotData.snapshot.round.id
+        current.currentRoundId !== null &&
+        current.currentRoundId !== snapshotData.snapshot.round.id
       ) {
         cancelPendingSpeech();
       }
       setSnapshot(
-        snapshotData.snapshot,
+        addQueuedMarksToSnapshot(snapshotData.snapshot, userId),
         snapshotData.serverOffsetMs,
       );
+      if (
+        current.currentRoundId === snapshotData.snapshot.round.id &&
+        snapshotData.snapshot.total_drawn > current.totalDrawn
+      ) {
+        const latestNumber = snapshotData.snapshot.recent_numbers[0];
+        const drawnAtMs = snapshotData.snapshot.round.last_drawn_at
+          ? Date.parse(snapshotData.snapshot.round.last_drawn_at)
+          : Number.NaN;
+        const roomState = useRoomStore.getState();
+        const maySpeak =
+          latestNumber !== undefined &&
+          !roomState.isMuted &&
+          roomState.audioReady &&
+          shouldSpeakStone(
+            drawnAtMs,
+            snapshotData.serverOffsetMs,
+            snapshotData.snapshot.room.min_delay_sec,
+          );
+        cancelPendingSpeech();
+        if (maySpeak) {
+          void speakStone(
+            latestNumber,
+            snapshotData.snapshot.room.mode,
+            roomState.volume,
+          ).catch(() => {
+            audio.beep();
+            setSoundError('A locução falhou; foi usado o bipe como alternativa.');
+          });
+        } else {
+          cancelPendingSpeech();
+        }
+      }
     }
-  }, [setSnapshot, snapshotData]);
+  }, [setSnapshot, setSoundError, snapshotData, userId]);
 
   const currentPlayer = roomQuery.data?.players.find(
     (player) => player.user_id === userId,
@@ -185,8 +259,27 @@ export function useRoom(code: string, userId: string) {
     void refreshRoom();
   }, [refreshRoom]);
   const refreshSnapshot = useCallback(async () => {
-    await refetchSnapshot();
-  }, [refetchSnapshot]);
+    if (snapshotRefreshRef.current) return snapshotRefreshRef.current;
+    const request = (async () => {
+      const result = await refetchSnapshot();
+      if (result.error) {
+        reportConnectionFailure(result.error);
+        throw result.error;
+      }
+      if (result.data) {
+        setSnapshot(
+          addQueuedMarksToSnapshot(result.data.snapshot, userId),
+          result.data.serverOffsetMs,
+        );
+      }
+    })();
+    snapshotRefreshRef.current = request;
+    try {
+      await request;
+    } finally {
+      snapshotRefreshRef.current = null;
+    }
+  }, [refetchSnapshot, setSnapshot, userId]);
 
   const applyStone = useCallback(
     (event: StoneDrawnEvent) => {
@@ -200,7 +293,7 @@ export function useRoom(code: string, userId: string) {
 
       if (action === 'ignore') return;
       if (action === 'refresh' || !roomSnapshot) {
-        void refetchSnapshot();
+        void refreshSnapshot().catch(reportConnectionFailure);
         return;
       }
 
@@ -232,7 +325,13 @@ export function useRoom(code: string, userId: string) {
         setSoundError('A locução falhou; foi usado o bipe como alternativa.');
       });
     },
-    [queryClient, refetchSnapshot, setSoundError, snapshotData, userId],
+    [
+      queryClient,
+      refreshSnapshot,
+      setSoundError,
+      snapshotData,
+      userId,
+    ],
   );
 
   const onStonePayload = useCallback(
@@ -247,10 +346,10 @@ export function useRoom(code: string, userId: string) {
       const status = decodeRoomStatus(payload);
       if (!status) return;
       setRoundStatus(status);
-      void refetchSnapshot();
+      void refreshSnapshot().catch(reportConnectionFailure);
       void refreshRoom();
     },
-    [refreshRoom, refetchSnapshot, setRoundStatus],
+    [refreshRoom, refreshSnapshot, setRoundStatus],
   );
   const onBingoCheckingPayload = useCallback(
     (payload: unknown) => {
@@ -276,24 +375,23 @@ export function useRoom(code: string, userId: string) {
       onBingoResult: onBingoResultPayload,
       onStoneDrawn: onStonePayload,
       onRoomStatusChanged: onStatusPayload,
-      onSubscribed: () => {
-        void refetchSnapshot();
-      },
+      onSubscribed: refreshSnapshot,
     }),
     [
       onBingoCheckingPayload,
       onBingoResultPayload,
       onStatusPayload,
       onStonePayload,
-      refetchSnapshot,
+      refreshSnapshot,
     ],
   );
 
   useRoomChannel(roomId, presence, refreshMembers, handlers);
+  useRoomResync(roomId, refreshSnapshot);
 
   return {
     roomQuery,
-    snapshot: snapshotData?.snapshot ?? null,
+    snapshot: roomSnapshot ?? snapshotData?.snapshot ?? null,
     snapshotError: snapshotQuery.error,
     snapshotLoading: snapshotQuery.isPending,
     refreshSnapshot,

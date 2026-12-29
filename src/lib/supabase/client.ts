@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '../../types/database';
+import { setRealtimeConnection } from '../network/connectionStore';
 
 export interface SupabaseConfig {
   url: string;
@@ -35,6 +36,15 @@ export function createSupabaseClient(
       autoRefreshToken: true,
       detectSessionInUrl: true,
       persistSession: true,
+    },
+    realtime: {
+      worker: true,
+      heartbeatCallback: (status) => {
+        if (status === 'disconnected') {
+          setRealtimeConnection('reconnecting');
+          supabaseClient?.realtime.connect();
+        }
+      },
     },
   });
 }

@@ -5,6 +5,7 @@ import { getDrawErrorMessage, resetRound, setRoomStatus } from './drawService';
 import { useAutoDraw } from './useAutoDraw';
 import { useDraw } from './useDraw';
 import { useRoomStore } from '../room/roomStore';
+import { useConnectionStatus } from '../../lib/network/useConnectionStatus';
 
 interface HostControlsProps {
   roomId: string;
@@ -36,12 +37,15 @@ export function HostControls({
   const pendingBingoChecks = useRoomStore(
     (state) => state.pendingBingoChecks.length > 0,
   );
+  const connectionStatus = useConnectionStatus();
+  const isOnline = connectionStatus === 'online';
   const [statusError, setStatusError] = useState<unknown>(null);
   const [isChangingStatus, setIsChangingStatus] = useState(false);
   const [resetError, setResetError] = useState<unknown>(null);
   const autoError = useAutoDraw(
     activeDrawMode === 'auto' &&
       status === 'playing' &&
+      isOnline &&
       !isChangingStatus &&
       !pendingBingoChecks,
     autoIntervalSec,
@@ -174,7 +178,12 @@ export function HostControls({
       {status === 'playing' && activeDrawMode === 'manual' && (
         <button
           className="action-button draw-button"
-          disabled={draw.isDrawing || isChangingStatus || pendingBingoChecks}
+          disabled={
+            !isOnline ||
+            draw.isDrawing ||
+            isChangingStatus ||
+            pendingBingoChecks
+          }
           onClick={draw.requestDraw}
           type="button"
         >
@@ -187,7 +196,9 @@ export function HostControls({
       )}
       {status === 'playing' && activeDrawMode === 'auto' && (
         <p className="helper-copy" role="status">
-          {pendingBingoChecks
+          {!isOnline
+            ? 'Sorteio automático pausado até a conexão e a sincronização voltarem.'
+            : pendingBingoChecks
             ? 'Sorteio automático pausado durante a conferência.'
             : `Sorteio automático: próxima pedra em até ${autoIntervalSec} segundos.`}
         </p>

@@ -23,6 +23,8 @@ interface RoomState {
   onlineUserIds: string[];
   connectionStatus: RoomConnectionStatus;
   currentRoundId: string | null;
+  currentRoundNumber: number;
+  roomSnapshot: RoomSnapshot | null;
   roundStatus: RoomStatus;
   currentNumber: number | null;
   totalDrawn: number;
@@ -50,10 +52,24 @@ interface RoomState {
   dismissBingoNotice: (claimId: string) => void;
 }
 
+export function shouldApplySnapshot(
+  current: Pick<RoomState, 'currentRoundId' | 'currentRoundNumber' | 'totalDrawn'>,
+  incoming: RoomSnapshot,
+): boolean {
+  if (current.currentRoundId === null) return true;
+  if (incoming.round.round_number !== current.currentRoundNumber) {
+    return incoming.round.round_number > current.currentRoundNumber;
+  }
+  if (incoming.round.id !== current.currentRoundId) return false;
+  return incoming.total_drawn >= current.totalDrawn;
+}
+
 export const useRoomStore = create<RoomState>((set) => ({
   onlineUserIds: [],
   connectionStatus: 'disconnected',
   currentRoundId: null,
+  currentRoundNumber: 0,
+  roomSnapshot: null,
   roundStatus: 'lobby',
   currentNumber: null,
   totalDrawn: 0,
@@ -70,11 +86,14 @@ export const useRoomStore = create<RoomState>((set) => ({
   setConnectionStatus: (connectionStatus) => set({ connectionStatus }),
   setSnapshot: (snapshot, serverOffsetMs) =>
     set((state) => {
+      if (!shouldApplySnapshot(state, snapshot)) return state;
       const roundChanged =
         state.currentRoundId !== null &&
         state.currentRoundId !== snapshot.round.id;
       return {
         currentRoundId: snapshot.round.id,
+        currentRoundNumber: snapshot.round.round_number,
+        roomSnapshot: snapshot,
         roundStatus: snapshot.round.status,
         currentNumber: snapshot.recent_numbers[0] ?? null,
         totalDrawn: snapshot.total_drawn,
@@ -104,6 +123,8 @@ export const useRoomStore = create<RoomState>((set) => ({
   resetDrawState: () =>
     set({
       currentRoundId: null,
+      currentRoundNumber: 0,
+      roomSnapshot: null,
       roundStatus: 'lobby',
       currentNumber: null,
       totalDrawn: 0,

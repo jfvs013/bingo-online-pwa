@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { getSupabaseClient } from '../../lib/supabase/client';
 import { getAuthErrorMessage } from './authService';
 import { useAuthStore } from './authStore';
+import { markQueue } from '../../lib/offline/markQueue';
 
 export function useSession() {
   const queryClient = useQueryClient();
@@ -25,6 +26,9 @@ export function useSession() {
       }
       const currentSession = useAuthStore.getState().session;
       if (currentSession?.user.id !== data.session?.user.id) {
+        if (currentSession && !data.session) {
+          markQueue.clearUser(currentSession.user.id);
+        }
         queryClient.clear();
       }
       setSession(data.session);
@@ -40,6 +44,9 @@ export function useSession() {
       const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
         const currentSession = useAuthStore.getState().session;
         if (currentSession?.user.id !== nextSession?.user.id) {
+          if (currentSession && !nextSession) {
+            markQueue.clearUser(currentSession.user.id);
+          }
           queryClient.clear();
         }
         setSession(nextSession);

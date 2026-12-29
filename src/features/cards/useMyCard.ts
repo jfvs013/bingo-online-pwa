@@ -7,6 +7,13 @@ import {
 } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  reportConnectionFailure,
+  reportConnectionSuccess,
+} from '../../lib/network/connectionStore';
+import { markQueue } from '../../lib/offline/markQueue';
+import { syncQueuedMarks } from '../../lib/offline/syncMarks';
+import { useConnectionStatus } from '../../lib/network/useConnectionStatus';
+import {
   generateCard,
   getMyCard,
   updateCardMarks,
@@ -14,40 +21,68 @@ import {
 } from './cardsService';
 import { toggleMark } from './lib/marks';
 
-const pendingMarksByCard = new Map<string, number[]>();
-
 export function useMyCard(
   roundId: string,
   userId: string,
   autoMark: boolean,
   autoGenerate = false,
+  roundStatus: 'lobby' | 'playing' | 'paused' | 'finished' = 'playing',
 ) {
   const queryClient = useQueryClient();
-  const pendingKey = `${userId}:${roundId}`;
+  const connectionStatus = useConnectionStatus();
   const queryKey = useMemo(
     () => ['my-card', userId, roundId] as const,
     [roundId, userId],
   );
-  const pendingMarks = useRef<number[] | null>(
-    pendingMarksByCard.get(pendingKey) ?? null,
-  );
+  const pendingMarks = useRef<number[] | null>(null);
   const confirmedMarks = useRef<number[]>([]);
   const flushTimer = useRef<number | null>(null);
   const isFlushing = useRef(false);
   const [hasPendingSync, setHasPendingSync] = useState(false);
   const [markError, setMarkError] = useState<string | null>(null);
+  const [storageWarning, setStorageWarning] = useState(false);
   const autoGenerateAttempted = useRef(false);
 
   const cardQuery = useQuery({
     queryKey,
     queryFn: async () => {
-      const card = await getMyCard(roundId);
-      if (card) confirmedMarks.current = card.marked_numbers;
-      if (card && pendingMarks.current !== null) {
-        return { ...card, marked_numbers: pendingMarks.current };
+      let card: MyCard | null;
+      try {
+        card = await getMyCard(roundId);
+      } catch (error) {
+        reportConnectionFailure(error);
+        throw error;
       }
-      return card;
+      reportConnectionSuccess();
+      if (!card) return card;
+      confirmedMarks.current = card.marked_numbers;
+      if (roundStatus === 'finished') {
+        markQueue.discard(userId, roundId);
+        pendingMarks.current = null;
+        return card;
+      }
+      if (autoMark) {
+        markQueue.discard(userId, roundId);
+        pendingMarks.current = null;
+        return card;
+      }
+
+      markQueue.discardOtherCards(userId, roundId, card.id);
+      const queued = markQueue.get(userId, roundId, card.id);
+      if (!queued) return card;
+      const validNumbers = new Set(
+        card.grid.cells.flat().filter((number): number is number =>
+          typeof number === 'number',
+        ),
+      );
+      if (!queued.markedNumbers.every((number) => validNumbers.has(number))) {
+        markQueue.discard(userId, roundId, card.id);
+        return card;
+      }
+      pendingMarks.current = queued.markedNumbers;
+      return { ...card, marked_numbers: queued.markedNumbers };
     },
+    retry: false,
   });
 
   useEffect(() => {
@@ -57,78 +92,98 @@ export function useMyCard(
   }, [cardQuery.data]);
 
   const cardId = cardQuery.data?.id;
+  const syncPendingMarksRef = useRef<() => Promise<void>>(async () => undefined);
   const syncPendingMarks = useCallback(async () => {
-    if (autoMark || !cardId || isFlushing.current) return;
-    if (!window.navigator.onLine) {
-      setHasPendingSync(true);
+    if (!cardId || autoMark || roundStatus === 'finished' || isFlushing.current) {
+      return;
+    }
+    if (connectionStatus !== 'online' || !navigator.onLine) {
+      setHasPendingSync(markQueue.get(userId, roundId, cardId) !== null);
       return;
     }
 
     isFlushing.current = true;
     try {
-      while (pendingMarks.current !== null) {
-        const marksToSave = pendingMarks.current;
-        pendingMarks.current = null;
-        try {
-          const savedCard = await updateCardMarks(cardId, marksToSave);
-          confirmedMarks.current = savedCard.marked_numbers;
-          if (pendingMarks.current === null) {
-            queryClient.setQueryData<MyCard | null>(queryKey, savedCard);
-          }
-        } catch (error) {
-          const message = error instanceof Error ? error.message.toLowerCase() : '';
-          const latestMarks = pendingMarks.current ?? marksToSave;
-          const isNetworkError =
-            !window.navigator.onLine ||
-            error instanceof TypeError ||
-            message.includes('fetch') ||
-            message.includes('network');
-
-          if (isNetworkError) {
-            pendingMarks.current = latestMarks;
-            pendingMarksByCard.set(pendingKey, latestMarks);
-            setHasPendingSync(true);
-            setMarkError(null);
-            break;
-          }
-
-          pendingMarks.current = null;
-          pendingMarksByCard.delete(pendingKey);
-          setHasPendingSync(false);
+      const result = await syncQueuedMarks(
+        userId,
+        roundId,
+        cardId,
+        autoMark,
+        updateCardMarks,
+      );
+      if (result.saved) {
+        confirmedMarks.current = result.saved.marked_numbers;
+        if (!result.pending) {
           queryClient.setQueryData<MyCard | null>(queryKey, (currentCard) =>
             currentCard
-              ? { ...currentCard, marked_numbers: confirmedMarks.current }
+              ? { ...currentCard, marked_numbers: result.saved?.marked_numbers ?? [] }
               : currentCard,
           );
-          setMarkError(
-            'Não foi possível salvar as marcações. As alterações foram desfeitas.',
-          );
-          break;
         }
+        if (!result.pending) pendingMarks.current = null;
+        else {
+          pendingMarks.current =
+            markQueue.get(userId, roundId, cardId)?.markedNumbers ?? null;
+        }
+      }
+      setHasPendingSync(result.pending);
+      setStorageWarning(!markQueue.isStorageAvailable());
+      if (result.pending) {
+        flushTimer.current = window.setTimeout(() => {
+          void syncPendingMarksRef.current();
+        }, 180);
+      }
+    } catch (error) {
+      reportConnectionFailure(error);
+      const message = error instanceof Error ? error.message.toLowerCase() : '';
+      const networkFailure =
+        !navigator.onLine ||
+        error instanceof TypeError ||
+        message.includes('fetch') ||
+        message.includes('network');
+      setHasPendingSync(markQueue.get(userId, roundId, cardId) !== null);
+      setStorageWarning(!markQueue.isStorageAvailable());
+      if (networkFailure) {
+        setMarkError(null);
+      } else {
+        markQueue.discard(userId, roundId, cardId);
+        pendingMarks.current = null;
+        setHasPendingSync(false);
+        queryClient.setQueryData<MyCard | null>(queryKey, (currentCard) =>
+          currentCard
+            ? { ...currentCard, marked_numbers: confirmedMarks.current }
+            : currentCard,
+        );
+        setMarkError(
+          'Não foi possível salvar as marcações. As alterações foram desfeitas.',
+        );
       }
     } finally {
       isFlushing.current = false;
-      if (pendingMarks.current === null) {
-        pendingMarksByCard.delete(pendingKey);
-      }
-      setHasPendingSync(pendingMarks.current !== null);
-      if (pendingMarks.current !== null && window.navigator.onLine) {
-        flushTimer.current = window.setTimeout(() => {
-          void syncPendingMarks();
-        }, 2000);
-      }
     }
-  }, [autoMark, cardId, pendingKey, queryClient, queryKey]);
+  }, [
+    autoMark,
+    cardId,
+    connectionStatus,
+    queryClient,
+    queryKey,
+    roundId,
+    roundStatus,
+    userId,
+  ]);
+  syncPendingMarksRef.current = syncPendingMarks;
 
   const generateMutation = useMutation({
     mutationFn: () => generateCard(roundId),
     onSuccess: (card) => {
+      reportConnectionSuccess();
       confirmedMarks.current = card.marked_numbers;
       pendingMarks.current = null;
-      pendingMarksByCard.delete(pendingKey);
+      markQueue.discard(userId, roundId);
       queryClient.setQueryData(queryKey, card);
       setHasPendingSync(false);
     },
+    onError: reportConnectionFailure,
   });
   const {
     mutate: mutateGenerate,
@@ -168,13 +223,15 @@ export function useMyCard(
 
   const toggleNumber = useCallback(
     (number: number) => {
-      if (autoMark) return;
+      if (autoMark || roundStatus === 'finished') return;
       const currentCard = queryClient.getQueryData<MyCard | null>(queryKey);
       if (!currentCard) return;
 
       const nextMarks = toggleMark(currentCard.marked_numbers, number);
+      const queued = { userId, roundId, cardId: currentCard.id, markedNumbers: nextMarks };
       pendingMarks.current = nextMarks;
-      pendingMarksByCard.set(pendingKey, nextMarks);
+      const stored = markQueue.set(queued);
+      setStorageWarning(!stored);
       queryClient.setQueryData<MyCard | null>(queryKey, {
         ...currentCard,
         marked_numbers: nextMarks,
@@ -185,18 +242,48 @@ export function useMyCard(
       if (flushTimer.current !== null) {
         window.clearTimeout(flushTimer.current);
       }
-      flushTimer.current = window.setTimeout(() => {
-        void syncPendingMarks();
-      }, 180);
+      if (connectionStatus === 'online' && navigator.onLine) {
+        flushTimer.current = window.setTimeout(() => {
+          void syncPendingMarks();
+        }, 180);
+      }
     },
-    [autoMark, pendingKey, queryClient, queryKey, syncPendingMarks],
+    [
+      autoMark,
+      connectionStatus,
+      queryClient,
+      queryKey,
+      roundId,
+      syncPendingMarks,
+      userId,
+      roundStatus,
+    ],
   );
 
   useEffect(() => {
-    if (cardId && pendingMarks.current !== null) {
+    if (roundStatus === 'finished') {
+      markQueue.discard(userId, roundId);
+      pendingMarks.current = null;
+      setHasPendingSync(false);
+      queryClient.setQueryData<MyCard | null>(queryKey, (currentCard) =>
+        currentCard
+          ? { ...currentCard, marked_numbers: confirmedMarks.current }
+          : currentCard,
+      );
+      return;
+    }
+    if (cardId && markQueue.get(userId, roundId, cardId)) {
       void syncPendingMarks();
     }
-  }, [cardId, syncPendingMarks]);
+  }, [
+    cardId,
+    queryClient,
+    queryKey,
+    roundId,
+    roundStatus,
+    syncPendingMarks,
+    userId,
+  ]);
 
   useEffect(() => {
     const handleOnline = () => {
@@ -222,6 +309,7 @@ export function useMyCard(
     isLoading: cardQuery.isPending,
     isGenerating,
     markError,
+    storageWarning,
     generateError,
     generate,
     refetch: () => cardQuery.refetch(),

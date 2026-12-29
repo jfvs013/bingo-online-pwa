@@ -1,4 +1,8 @@
 import { getSupabaseClient } from '../../lib/supabase/client';
+import {
+  reportConnectionFailure,
+  reportConnectionSuccess,
+} from '../../lib/network/connectionStore';
 import type {
   BingoMode,
   PlayerRole,
@@ -42,7 +46,11 @@ export async function createRoom(
   const { data, error } = await getSupabaseClient().rpc('create_room', {
     payload,
   });
-  if (error) throw error;
+  if (error) {
+    reportConnectionFailure(error);
+    throw error;
+  }
+  reportConnectionSuccess();
   return data;
 }
 
@@ -50,7 +58,11 @@ export async function joinRoomByCode(code: string): Promise<JoinRoomResult> {
   const { data, error } = await getSupabaseClient().rpc('join_room_by_code', {
     code,
   });
-  if (error) throw error;
+  if (error) {
+    reportConnectionFailure(error);
+    throw error;
+  }
+  reportConnectionSuccess();
   return data;
 }
 
@@ -62,7 +74,10 @@ export async function getLobbyRoom(roomId: string): Promise<LobbyRoom> {
     .eq('id', roomId)
     .single();
 
-  if (roomError) throw roomError;
+  if (roomError) {
+    reportConnectionFailure(roomError);
+    throw roomError;
+  }
 
   const [playersResult, roundResult] = await Promise.all([
     supabase
@@ -81,8 +96,14 @@ export async function getLobbyRoom(roomId: string): Promise<LobbyRoom> {
   const { data: roomPlayers, error: playersError } = playersResult;
   const { data: round, error: roundError } = roundResult;
 
-  if (playersError) throw playersError;
-  if (roundError) throw roundError;
+  if (playersError) {
+    reportConnectionFailure(playersError);
+    throw playersError;
+  }
+  if (roundError) {
+    reportConnectionFailure(roundError);
+    throw roundError;
+  }
   if (!round) throw new Error('A sala ainda não tem uma rodada disponível.');
 
   const userIds = roomPlayers.map((player) => player.user_id);
@@ -97,7 +118,10 @@ export async function getLobbyRoom(roomId: string): Promise<LobbyRoom> {
       .select('id,nickname,avatar_url')
       .in('id', userIds);
 
-    if (profilesError) throw profilesError;
+    if (profilesError) {
+      reportConnectionFailure(profilesError);
+      throw profilesError;
+    }
     for (const profile of profiles) {
       profilesById.set(profile.id, {
         nickname: profile.nickname,
@@ -118,6 +142,7 @@ export async function getLobbyRoom(roomId: string): Promise<LobbyRoom> {
     };
   });
 
+  reportConnectionSuccess();
   return { ...room, currentRound: round, players };
 }
 

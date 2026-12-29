@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { CreateRoomForm } from './CreateRoomForm';
 import { JoinRoomForm } from './JoinRoomForm';
+import { ConnectionBadge } from '../../app/ConnectionBadge';
 
 type ConnectionStatus = 'checking' | 'online' | 'offline' | 'missing-config';
 
@@ -11,13 +12,6 @@ interface HomeScreenProps {
   onRetryConnection: () => void;
   onNavigate: (path: string, replace?: boolean) => void;
 }
-
-const connectionLabels: Record<ConnectionStatus, string> = {
-  checking: 'Verificando conexão…',
-  online: 'online',
-  offline: 'sem conexão',
-  'missing-config': 'configuração necessária',
-};
 
 export function HomeScreen({
   session,
@@ -35,14 +29,7 @@ export function HomeScreen({
           Crie uma sala privada ou entre em uma sala usando seu código de
           convite.
         </p>
-        <div
-          className={`connection-status connection-status--${connectionStatus}`}
-          role="status"
-          aria-live="polite"
-        >
-          <span className="status-indicator" aria-hidden="true" />
-          <span>Supabase: {connectionLabels[connectionStatus]}</span>
-        </div>
+        <ConnectionBadge />
         {connectionStatus === 'missing-config' && (
           <p className="helper-copy">
             Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no arquivo

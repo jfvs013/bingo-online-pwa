@@ -10,6 +10,7 @@ import { getClaimErrorMessage, getClaimResultMessage } from './claimsService';
 import { canClaim, isWinModeEnabled } from './lib/winRules';
 import { useClaim } from './useClaim';
 import { useRoomStore } from '../room/roomStore';
+import { useConnectionStatus } from '../../lib/network/useConnectionStatus';
 
 interface ClaimButtonProps {
   card: MyCard;
@@ -41,6 +42,7 @@ export function ClaimButton({
   const receiveBingoResult = useRoomStore(
     (state) => state.receiveBingoResult,
   );
+  const connectionStatus = useConnectionStatus();
   const onSuccess = useCallback(
     (result: ClaimBingoResult, claimedMode: ClaimedMode) => {
       const checking: BingoCheckingEvent = {
@@ -69,7 +71,7 @@ export function ClaimButton({
       userId,
     ],
   );
-  const claim = useClaim(roundId, card.id, onSuccess);
+  const claim = useClaim(roundId, card.id, userId, onSuccess);
   const isReady = canClaim(
     card.grid,
     card.marked_numbers,
@@ -79,6 +81,7 @@ export function ClaimButton({
   const isModeEnabled = isWinModeEnabled(winRules, mode);
   const isRoundClaimable =
     roundStatus === 'playing' || roundStatus === 'paused';
+  const isConnectionReady = connectionStatus === 'online';
   const result = claim.data;
   const errorMessage = claim.error
     ? getClaimErrorMessage(claim.error)
@@ -89,7 +92,12 @@ export function ClaimButton({
       <button
         aria-label={`Conferir BINGO: ${modeLabels[mode]}`}
         className="action-button claim-button"
-        disabled={!isReady || !isRoundClaimable || claim.isPending}
+        disabled={
+          !isReady ||
+          !isRoundClaimable ||
+          claim.isPending ||
+          !isConnectionReady
+        }
         onClick={() => claim.submit(mode)}
         type="button"
       >
@@ -103,6 +111,12 @@ export function ClaimButton({
       </button>
       {!isModeEnabled && (
         <p className="helper-copy">Este tipo de BINGO não está habilitado.</p>
+      )}
+      {!isConnectionReady && (
+        <p className="helper-copy">
+          Não é possível iniciar uma conferência enquanto a conexão não estiver
+          online.
+        </p>
       )}
       {claim.isError && (
         <div className="claim-feedback">

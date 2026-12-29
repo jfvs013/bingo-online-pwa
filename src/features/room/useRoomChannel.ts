@@ -1,19 +1,23 @@
 import { useEffect, useRef } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { getSupabaseClient } from '../../lib/supabase/client';
+import { getReconnectDelay } from '../../lib/network/backoff';
+import {
+  reportConnectionFailure,
+  setRealtimeConnection,
+} from '../../lib/network/connectionStore';
 import type { PresenceState } from '../../types/realtime';
 import { useRoomStore } from './roomStore';
 
 const PRESENCE_REFETCH_DEBOUNCE_MS = 250;
-const INITIAL_RETRY_DELAY_MS = 1_000;
-const MAX_RETRY_DELAY_MS = 10_000;
+const channelRemovalByTopic = new Map<string, Promise<void>>();
 
 export interface RoomChannelHandlers {
   onStoneDrawn: (payload: unknown) => void;
   onRoomStatusChanged: (payload: unknown) => void;
   onBingoChecking: (payload: unknown) => void;
   onBingoResult: (payload: unknown) => void;
-  onSubscribed: () => void;
+  onSubscribed: () => void | Promise<void>;
 }
 
 export function useRoomChannel(
@@ -21,7 +25,7 @@ export function useRoomChannel(
   presence: PresenceState | null,
   onPresenceChange: () => void,
   handlers: RoomChannelHandlers,
-) {
+): void {
   const setOnlineUserIds = useRoomStore((state) => state.setOnlineUserIds);
   const setConnectionStatus = useRoomStore(
     (state) => state.setConnectionStatus,
@@ -33,48 +37,85 @@ export function useRoomChannel(
     if (!roomId || !presence) {
       setOnlineUserIds([]);
       setConnectionStatus('disconnected');
+      setRealtimeConnection('inactive');
       return;
     }
-    const currentPresence = presence;
 
-    let active = true;
-    let channel: RealtimeChannel | null = null;
-    let retryTimer: number | null = null;
-    let refetchTimer: number | null = null;
-    let retryDelay = INITIAL_RETRY_DELAY_MS;
+    const currentPresence = presence;
     const supabase = getSupabaseClient();
     const topic = `room:${roomId}`;
+    let active = true;
+    let channel: RealtimeChannel | null = null;
+    let reconnectTimer: number | null = null;
+    let presenceTimer: number | null = null;
+    let reconnectAttempt = 0;
+    let generation = 0;
+    let connecting = false;
 
-    function schedulePresenceRefetch() {
-      if (refetchTimer !== null) window.clearTimeout(refetchTimer);
-      refetchTimer = window.setTimeout(() => {
-        refetchTimer = null;
+    const setState = (status: 'connecting' | 'connected' | 'reconnecting') => {
+      setConnectionStatus(status);
+      setRealtimeConnection(
+        status === 'connected' ? 'connected' : 'reconnecting',
+      );
+    };
+
+    const removeChannel = (candidate: RealtimeChannel): Promise<void> => {
+      const removal = supabase.removeChannel(candidate).then(() => undefined);
+      channelRemovalByTopic.set(topic, removal);
+      void removal.then(
+        () => {
+          if (channelRemovalByTopic.get(topic) === removal) {
+            channelRemovalByTopic.delete(topic);
+          }
+        },
+        () => {
+          if (channelRemovalByTopic.get(topic) === removal) {
+            channelRemovalByTopic.delete(topic);
+          }
+        },
+      );
+      return removal;
+    };
+
+    const schedulePresenceRefetch = () => {
+      if (presenceTimer !== null) window.clearTimeout(presenceTimer);
+      presenceTimer = window.setTimeout(() => {
+        presenceTimer = null;
         if (active) onPresenceChange();
       }, PRESENCE_REFETCH_DEBOUNCE_MS);
-    }
+    };
 
-    function scheduleReconnect() {
-      if (!active || retryTimer !== null) return;
-      setConnectionStatus('reconnecting');
-      const delay = retryDelay;
-      retryDelay = Math.min(retryDelay * 2, MAX_RETRY_DELAY_MS);
-      retryTimer = window.setTimeout(() => {
-        retryTimer = null;
-        const previousChannel = channel;
+    const scheduleReconnect = () => {
+      if (!active || reconnectTimer !== null) return;
+      setState('reconnecting');
+      const delay = getReconnectDelay(reconnectAttempt);
+      reconnectAttempt += 1;
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = null;
+        if (!navigator.onLine) return;
+        const previous = channel;
         channel = null;
-        if (previousChannel) void supabase.removeChannel(previousChannel);
-        void connect();
+        generation += 1;
+        const removal = previous ? removeChannel(previous) : Promise.resolve();
+        void removal.then(connect).catch(() => {
+          if (active) scheduleReconnect();
+        });
       }, delay);
-    }
+    };
 
-    async function connect() {
-      if (!active) return;
-      setConnectionStatus(retryDelay === INITIAL_RETRY_DELAY_MS ? 'connecting' : 'reconnecting');
-
+    async function connect(): Promise<void> {
+      if (!active || connecting) return;
+      connecting = true;
+      setState(reconnectAttempt === 0 ? 'connecting' : 'reconnecting');
       try {
+        const previousRemoval = channelRemovalByTopic.get(topic);
+        if (previousRemoval) await previousRemoval;
+        if (!active) return;
+
         await supabase.realtime.setAuth();
         if (!active) return;
 
+        const currentGeneration = ++generation;
         const nextChannel = supabase.channel(topic, {
           config: {
             private: true,
@@ -82,9 +123,14 @@ export function useRoomChannel(
           },
         });
         channel = nextChannel;
+        const isCurrent = () =>
+          active &&
+          generation === currentGeneration &&
+          channel === nextChannel;
+
         nextChannel
           .on('presence', { event: 'sync' }, () => {
-            if (!active || channel !== nextChannel) return;
+            if (!isCurrent()) return;
             const presences = Object.values(
               nextChannel.presenceState<PresenceState>(),
             ).flat();
@@ -94,36 +140,36 @@ export function useRoomChannel(
             schedulePresenceRefetch();
           })
           .on('broadcast', { event: 'STONE_DRAWN' }, (message) => {
-            if (!active || channel !== nextChannel) return;
-            const payload: unknown = message.payload;
-            handlersRef.current.onStoneDrawn(payload);
+            if (isCurrent()) handlersRef.current.onStoneDrawn(message.payload);
           })
           .on('broadcast', { event: 'ROOM_STATUS_CHANGED' }, (message) => {
-            if (!active || channel !== nextChannel) return;
-            const payload: unknown = message.payload;
-            handlersRef.current.onRoomStatusChanged(payload);
+            if (isCurrent()) handlersRef.current.onRoomStatusChanged(message.payload);
           })
           .on('broadcast', { event: 'BINGO_CHECKING' }, (message) => {
-            if (!active || channel !== nextChannel) return;
-            const payload: unknown = message.payload;
-            handlersRef.current.onBingoChecking(payload);
+            if (isCurrent()) handlersRef.current.onBingoChecking(message.payload);
           })
           .on('broadcast', { event: 'BINGO_RESULT' }, (message) => {
-            if (!active || channel !== nextChannel) return;
-            const payload: unknown = message.payload;
-            handlersRef.current.onBingoResult(payload);
+            if (isCurrent()) handlersRef.current.onBingoResult(message.payload);
           })
           .subscribe((status) => {
-            if (!active || channel !== nextChannel) return;
+            if (!isCurrent()) return;
 
             if (status === 'SUBSCRIBED') {
-              retryDelay = INITIAL_RETRY_DELAY_MS;
-              setConnectionStatus('connected');
-              handlersRef.current.onSubscribed();
-              void nextChannel
-                .track(currentPresence)
-                .then(schedulePresenceRefetch)
-                .catch(scheduleReconnect);
+              const subscribed = Promise.all([
+                Promise.resolve(handlersRef.current.onSubscribed()),
+                nextChannel.track(currentPresence),
+              ]);
+              void subscribed
+                .then(() => {
+                  if (!isCurrent()) return;
+                  reconnectAttempt = 0;
+                  setState('connected');
+                  schedulePresenceRefetch();
+                })
+                .catch((error: unknown) => {
+                  reportConnectionFailure(error);
+                  scheduleReconnect();
+                });
               return;
             }
 
@@ -135,19 +181,40 @@ export function useRoomChannel(
               scheduleReconnect();
             }
           });
-      } catch {
+      } catch (error) {
+        reportConnectionFailure(error);
         scheduleReconnect();
+      } finally {
+        connecting = false;
       }
     }
 
-    setConnectionStatus('connecting');
+    const onNetworkOffline = () => {
+      setState('reconnecting');
+    };
+    const onNetworkOnline = () => {
+      if (channel) scheduleReconnect();
+      else void connect();
+    };
+
+    setState('connecting');
     void connect();
+    window.addEventListener('offline', onNetworkOffline);
+    window.addEventListener('online', onNetworkOnline);
 
     return () => {
       active = false;
-      if (retryTimer !== null) window.clearTimeout(retryTimer);
-      if (refetchTimer !== null) window.clearTimeout(refetchTimer);
-      if (channel) void supabase.removeChannel(channel);
+      generation += 1;
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      if (presenceTimer !== null) window.clearTimeout(presenceTimer);
+      window.removeEventListener('offline', onNetworkOffline);
+      window.removeEventListener('online', onNetworkOnline);
+      if (channel) {
+        void removeChannel(channel).catch(() => {
+          setRealtimeConnection('reconnecting');
+        });
+      }
+      setRealtimeConnection('inactive');
       setOnlineUserIds([]);
       setConnectionStatus('disconnected');
     };

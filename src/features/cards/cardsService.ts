@@ -1,4 +1,8 @@
 import { getSupabaseClient } from '../../lib/supabase/client';
+import {
+  reportConnectionFailure,
+  reportConnectionSuccess,
+} from '../../lib/network/connectionStore';
 import type { CardGrid } from '../../types/domain';
 import type { GeneratedCard } from '../../types/rpc';
 import { validateGrid } from './lib/validateGrid';
@@ -29,7 +33,11 @@ export async function getMyCard(roundId: string): Promise<MyCard | null> {
     .eq('card_index', 1)
     .maybeSingle();
 
-  if (error) throw error;
+  if (error) {
+    reportConnectionFailure(error);
+    throw error;
+  }
+  reportConnectionSuccess();
   if (!data) return null;
 
   return {
@@ -47,6 +55,7 @@ export async function generateCard(roundId: string): Promise<MyCard> {
   });
 
   if (error) throw error;
+  reportConnectionSuccess();
   return toMyCard(data);
 }
 
@@ -59,9 +68,18 @@ export async function updateCardMarks(
     .update({ marked_numbers: markedNumbers })
     .eq('id', cardId)
     .select('id,round_id,card_index,grid,marked_numbers')
-    .single();
+    .maybeSingle();
 
-  if (error) throw error;
+  if (error) {
+    reportConnectionFailure(error);
+    throw error;
+  }
+  if (!data) {
+    throw new Error(
+      'O servidor não confirmou a atualização da cartela; verifique sua permissão na sala.',
+    );
+  }
+  reportConnectionSuccess();
   return {
     id: data.id,
     round_id: data.round_id,

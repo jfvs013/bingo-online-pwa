@@ -12,6 +12,10 @@ import { ProfileSetup } from './features/profile';
 import { RoomScreen } from './features/room';
 import { checkSupabaseHealth } from './lib/supabase/health';
 import { readSupabaseConfig } from './lib/supabase/client';
+import {
+  reportConnectionFailure,
+  reportConnectionSuccess,
+} from './lib/network/connectionStore';
 import { useRouter } from './app/router';
 import { getSafeRedirect } from './features/auth/redirect';
 
@@ -39,8 +43,10 @@ export default function App() {
     setHealthError('');
     try {
       await checkSupabaseHealth(supabaseConfig);
+      reportConnectionSuccess();
       setStatus('online');
     } catch (error) {
+      reportConnectionFailure(error);
       setStatus('offline');
       setHealthError(
         error instanceof Error
@@ -52,6 +58,15 @@ export default function App() {
 
   useEffect(() => {
     void refreshHealth();
+  }, [refreshHealth, route.name]);
+
+  useEffect(() => {
+    window.addEventListener('online', refreshHealth);
+    window.addEventListener('pageshow', refreshHealth);
+    return () => {
+      window.removeEventListener('online', refreshHealth);
+      window.removeEventListener('pageshow', refreshHealth);
+    };
   }, [refreshHealth]);
 
   const loginFor = useCallback(

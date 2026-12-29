@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import { getSupabaseClient } from '../../lib/supabase/client';
+import { markQueue } from '../../lib/offline/markQueue';
 import { getSafeRedirect } from './redirect';
 
 export async function signUp(
@@ -80,6 +81,7 @@ export async function signInAnonymously(): Promise<Session | null> {
 export async function signOut(): Promise<void> {
   const { error } = await getSupabaseClient().auth.signOut();
   if (error) throw error;
+  markQueue.clearAll();
 }
 
 export function isEmailConfirmationPending(error: unknown): boolean {

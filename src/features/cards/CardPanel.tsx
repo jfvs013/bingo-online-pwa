@@ -31,6 +31,7 @@ export function CardPanel({
     userId,
     autoMark,
     roundNumber > 1 && roundStatus !== 'finished',
+    roundStatus,
   );
 
   if (cardState.isLoading) {
@@ -74,7 +75,7 @@ export function CardPanel({
             ? 'A rodada terminou e não há uma cartela para exibir.'
             : 'Sua cartela é criada com segurança no servidor e fica vinculada a esta rodada.'}
         </p>
-        {cardState.generateError && (
+        {Boolean(cardState.generateError) && (
           <p className="form-message form-message--error" role="alert">
             {getCardErrorMessage(cardState.generateError)}
           </p>
@@ -159,6 +160,12 @@ export function CardPanel({
       {cardState.hasPendingSync && (
         <p className="form-message form-message--pending" role="status">
           Marcações pendentes; serão reenviadas quando a conexão voltar.
+        </p>
+      )}
+      {cardState.storageWarning && (
+        <p className="helper-copy" role="status">
+          O navegador não permite armazenamento local; as marcações offline não
+          sobreviverão ao fechamento desta página.
         </p>
       )}
       {cardState.markError && (

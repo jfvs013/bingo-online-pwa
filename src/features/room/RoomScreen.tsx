@@ -10,6 +10,7 @@ import {
   HostControls,
   StoneHistory,
 } from '../globe';
+import { ConnectionBadge } from '../../app/ConnectionBadge';
 
 interface RoomScreenProps {
   code: string;
@@ -30,7 +31,6 @@ export function RoomScreen({
     applyStone,
   } = useRoom(code, userId);
   const onlineUserIds = useRoomStore((state) => state.onlineUserIds);
-  const connectionStatus = useRoomStore((state) => state.connectionStatus);
   const currentNumber = useRoomStore((state) => state.currentNumber);
   const totalDrawn = useRoomStore((state) => state.totalDrawn);
   const recentNumbers = useRoomStore((state) => state.recentNumbers);
@@ -75,6 +75,7 @@ export function RoomScreen({
   const mode = snapshot?.room.mode ?? room.mode;
   return (
     <div className="room-screen-content">
+      <ConnectionBadge />
       <BingoOverlay />
       {snapshotError && (
         <section className="status-card snapshot-error" role="alert">
@@ -128,7 +129,6 @@ export function RoomScreen({
         />
       )}
       <Lobby
-        connectionStatus={connectionStatus}
         currentUserId={userId}
         onLeave={() => onNavigate('/')}
         onlineUserIds={onlineUserIds}

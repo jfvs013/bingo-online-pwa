@@ -1,4 +1,8 @@
 import { getSupabaseClient } from '../../lib/supabase/client';
+import {
+  reportConnectionFailure,
+  reportConnectionSuccess,
+} from '../../lib/network/connectionStore';
 import { estimateServerOffset } from '../../lib/tts/lag';
 import type { RoomStatus } from '../../types/domain';
 import type { StoneDrawnEvent } from '../../types/realtime';
@@ -19,7 +23,11 @@ async function getServerTimeSample(): Promise<{
     'get_server_time_ms',
   );
   const clientEndMs = Date.now();
-  if (error) throw error;
+  if (error) {
+    reportConnectionFailure(error);
+    throw error;
+  }
+  reportConnectionSuccess();
   if (typeof serverNowMs !== 'number' || !Number.isFinite(serverNowMs)) {
     throw new Error('O servidor retornou um horário inválido.');
   }
@@ -35,7 +43,11 @@ export async function drawNextStone(
     room_id: roomId,
     round_id: roundId,
   });
-  if (error) throw error;
+  if (error) {
+    reportConnectionFailure(error);
+    throw error;
+  }
+  reportConnectionSuccess();
   if (!data) throw new Error('O servidor não retornou a pedra sorteada.');
   return data;
 }
@@ -48,14 +60,22 @@ export async function setRoomStatus(
     room_id: roomId,
     status,
   });
-  if (error) throw error;
+  if (error) {
+    reportConnectionFailure(error);
+    throw error;
+  }
+  reportConnectionSuccess();
 }
 
 export async function resetRound(roomId: string): Promise<ResetRoundResult> {
   const { data, error } = await getSupabaseClient().rpc('reset_round', {
     room_id: roomId,
   });
-  if (error) throw error;
+  if (error) {
+    reportConnectionFailure(error);
+    throw error;
+  }
+  reportConnectionSuccess();
   if (!data) throw new Error('O servidor não retornou a nova rodada.');
   return data;
 }
@@ -64,7 +84,11 @@ export async function getRoomSnapshot(roomId: string): Promise<RoomSnapshot> {
   const { data, error } = await getSupabaseClient().rpc('get_room_snapshot', {
     room_id: roomId,
   });
-  if (error) throw error;
+  if (error) {
+    reportConnectionFailure(error);
+    throw error;
+  }
+  reportConnectionSuccess();
   if (!data) throw new Error('O servidor não retornou o estado da rodada.');
   return data;
 }

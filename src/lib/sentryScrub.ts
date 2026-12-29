@@ -1,20 +1,21 @@
 const FILTERED = '[Filtered]';
-const SENSITIVE_KEY = /authorization|api[-_]?key|token/i;
-const PRIVATE_QUERY_PARAM = /[?&](?:token|access_token|refresh_token|id_token|apikey|api_key)=/i;
-const TOKEN_QUERY_PARAM =
-  /\b(token|access_token|refresh_token|id_token|apikey|api_key)=([^\s&#;]+)/gi;
+const SENSITIVE_KEY =
+  /authorization|api[-_]?key|token|jwt|e-?mail|nick-?name|room[-_]?code/i;
 const BEARER_TOKEN = /\b(Bearer\s+)[^\s,;]+/gi;
 const JWT_TOKEN = /\beyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\b/g;
 
 function scrubString(value: string): string {
   return value
     .replace(/https?:\/\/[^\s"'<>]+/gi, (url) =>
-      /\/object\/sign\//i.test(url) || PRIVATE_QUERY_PARAM.test(url)
+      /\/object\/sign\//i.test(url)
         ? '[URL redacted]'
-        : url,
+        : url.split(/[?#]/, 1)[0],
     )
     .replace(/\/[^\s"'<>]*\/object\/sign\/[^\s"'<>]*/gi, '[Signed URL removed]')
-    .replace(TOKEN_QUERY_PARAM, '$1=[Filtered]')
+    .replace(/(https?:\/\/[^\s"'<>?#]+|\/[^\s"'<>?#]+)\?[^\s"'<>]*/gi, '$1')
+    .replace(/\/room\/[A-Za-z0-9_-]+/gi, '/room/[redacted]')
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[Email redacted]')
+    .replace(/(\b[A-Za-z0-9_-]*(?:access_token|refresh_token|token|apikey|api_key)[A-Za-z0-9_-]*=)[^\s&#;]+/gi, '$1[Filtered]')
     .replace(BEARER_TOKEN, '$1[Filtered]')
     .replace(JWT_TOKEN, '[Token redacted]');
 }

@@ -1,4 +1,6 @@
 import { getSupabaseClient } from '../../lib/supabase/client';
+import { mapError } from '../../lib/errors/mapError';
+import { withTimeout } from '../../lib/errors/retry';
 import {
   reportConnectionFailure,
   reportConnectionSuccess,
@@ -43,27 +45,37 @@ export interface LobbyRoom {
 export async function createRoom(
   payload: CreateRoomPayload,
 ): Promise<CreateRoomResult> {
-  const { data, error } = await getSupabaseClient().rpc('create_room', {
-    payload,
-  });
-  if (error) {
+  try {
+    const data = await withTimeout(async (signal) => {
+      const { data: result, error } = await getSupabaseClient()
+        .rpc('create_room', { payload })
+        .abortSignal(signal);
+      if (error) throw error;
+      return result;
+    });
+    reportConnectionSuccess();
+    return data;
+  } catch (error) {
     reportConnectionFailure(error);
     throw error;
   }
-  reportConnectionSuccess();
-  return data;
 }
 
 export async function joinRoomByCode(code: string): Promise<JoinRoomResult> {
-  const { data, error } = await getSupabaseClient().rpc('join_room_by_code', {
-    code,
-  });
-  if (error) {
+  try {
+    const data = await withTimeout(async (signal) => {
+      const { data: result, error } = await getSupabaseClient()
+        .rpc('join_room_by_code', { code })
+        .abortSignal(signal);
+      if (error) throw error;
+      return result;
+    });
+    reportConnectionSuccess();
+    return data;
+  } catch (error) {
     reportConnectionFailure(error);
     throw error;
   }
-  reportConnectionSuccess();
-  return data;
 }
 
 export async function getLobbyRoom(roomId: string): Promise<LobbyRoom> {
@@ -150,29 +162,11 @@ export function getRoomErrorMessage(
   error: unknown,
   action: 'create' | 'join',
 ): string {
-  const message = error instanceof Error ? error.message.toLowerCase() : '';
-
-  if (message.includes('not_authenticated')) {
-    return 'Entre na sua conta antes de continuar.';
+  const mapped = mapError(error);
+  if (mapped.tipo === 'timeout' && action === 'create') {
+    return 'O tempo para criar a sala expirou. Confirme se ela apareceu antes de tentar novamente.';
   }
-  if (message.includes('invalid_config')) {
-    return 'A configuração da sala é inválida. Revise os limites e tente novamente.';
-  }
-  if (message.includes('invalid_code')) {
-    return 'O código deve ter 6 caracteres válidos.';
-  }
-  if (message.includes('room_not_found')) {
-    return 'Não encontramos uma sala com esse código.';
-  }
-  if (message.includes('room_full')) {
-    return 'Esta sala está cheia e não aceita mais jogadores.';
-  }
-  if (message.includes('player_banned')) {
-    return 'Você não pode entrar nesta sala.';
-  }
-  if (message.includes('fetch') || error instanceof TypeError) {
-    return 'Falha de conexão. Verifique a internet e tente novamente.';
-  }
+  if (mapped.tipo !== 'desconhecido') return mapped.mensagem;
   return action === 'create'
     ? 'Não foi possível criar a sala agora. Tente novamente.'
     : 'Não foi possível entrar na sala agora. Tente novamente.';

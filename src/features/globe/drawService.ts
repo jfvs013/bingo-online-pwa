@@ -1,4 +1,6 @@
 import { getSupabaseClient } from '../../lib/supabase/client';
+import { mapError } from '../../lib/errors/mapError';
+import { retryIdempotent, withTimeout } from '../../lib/errors/retry';
 import {
   reportConnectionFailure,
   reportConnectionSuccess,
@@ -13,15 +15,15 @@ export interface RoomSyncData {
   serverOffsetMs: number;
 }
 
-async function getServerTimeSample(): Promise<{
+async function getServerTimeSample(signal?: AbortSignal): Promise<{
   serverNowMs: number;
   clientStartMs: number;
   clientEndMs: number;
 }> {
   const clientStartMs = Date.now();
-  const { data: serverNowMs, error } = await getSupabaseClient().rpc(
-    'get_server_time_ms',
-  );
+  let query = getSupabaseClient().rpc('get_server_time_ms');
+  if (signal) query = query.abortSignal(signal);
+  const { data: serverNowMs, error } = await query;
   const clientEndMs = Date.now();
   if (error) {
     reportConnectionFailure(error);
@@ -39,51 +41,68 @@ export async function drawNextStone(
   roomId: string,
   roundId: string,
 ): Promise<StoneDrawnEvent> {
-  const { data, error } = await getSupabaseClient().rpc('draw_next_stone', {
-    room_id: roomId,
-    round_id: roundId,
-  });
-  if (error) {
+  try {
+    const data = await withTimeout(async (signal) => {
+      const { data: result, error } = await getSupabaseClient()
+        .rpc('draw_next_stone', { room_id: roomId, round_id: roundId })
+        .abortSignal(signal);
+      if (error) throw error;
+      if (!result) throw new Error('O servidor não retornou a pedra sorteada.');
+      return result;
+    });
+    reportConnectionSuccess();
+    return data;
+  } catch (error) {
     reportConnectionFailure(error);
     throw error;
   }
-  reportConnectionSuccess();
-  if (!data) throw new Error('O servidor não retornou a pedra sorteada.');
-  return data;
 }
 
 export async function setRoomStatus(
   roomId: string,
   status: RoomStatus,
 ): Promise<void> {
-  const { error } = await getSupabaseClient().rpc('set_room_status', {
-    room_id: roomId,
-    status,
-  });
-  if (error) {
+  try {
+    await withTimeout(async (signal) => {
+      const { error } = await getSupabaseClient()
+        .rpc('set_room_status', { room_id: roomId, status })
+        .abortSignal(signal);
+      if (error) throw error;
+    });
+    reportConnectionSuccess();
+  } catch (error) {
     reportConnectionFailure(error);
     throw error;
   }
-  reportConnectionSuccess();
 }
 
 export async function resetRound(roomId: string): Promise<ResetRoundResult> {
-  const { data, error } = await getSupabaseClient().rpc('reset_round', {
-    room_id: roomId,
-  });
-  if (error) {
+  try {
+    const data = await withTimeout(async (signal) => {
+      const { data: result, error } = await getSupabaseClient()
+        .rpc('reset_round', { room_id: roomId })
+        .abortSignal(signal);
+      if (error) throw error;
+      if (!result) throw new Error('O servidor não retornou a nova rodada.');
+      return result;
+    });
+    reportConnectionSuccess();
+    return data;
+  } catch (error) {
     reportConnectionFailure(error);
     throw error;
   }
-  reportConnectionSuccess();
-  if (!data) throw new Error('O servidor não retornou a nova rodada.');
-  return data;
 }
 
-export async function getRoomSnapshot(roomId: string): Promise<RoomSnapshot> {
-  const { data, error } = await getSupabaseClient().rpc('get_room_snapshot', {
+export async function getRoomSnapshot(
+  roomId: string,
+  signal?: AbortSignal,
+): Promise<RoomSnapshot> {
+  let query = getSupabaseClient().rpc('get_room_snapshot', {
     room_id: roomId,
   });
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
   if (error) {
     reportConnectionFailure(error);
     throw error;
@@ -95,48 +114,27 @@ export async function getRoomSnapshot(roomId: string): Promise<RoomSnapshot> {
 
 export async function getRoomSyncData(
   roomId: string,
+  signal?: AbortSignal,
 ): Promise<RoomSyncData> {
-  const [snapshot, timeSample] = await Promise.all([
-    getRoomSnapshot(roomId),
-    getServerTimeSample(),
-  ]);
-
-  return {
-    snapshot,
-    serverOffsetMs: estimateServerOffset(
-      timeSample.serverNowMs,
-      timeSample.clientStartMs,
-      timeSample.clientEndMs,
-    ),
-  };
+  return retryIdempotent(
+    async (attemptSignal) => {
+      const [snapshot, timeSample] = await Promise.all([
+        getRoomSnapshot(roomId, attemptSignal),
+        getServerTimeSample(attemptSignal),
+      ]);
+      return {
+        snapshot,
+        serverOffsetMs: estimateServerOffset(
+          timeSample.serverNowMs,
+          timeSample.clientStartMs,
+          timeSample.clientEndMs,
+        ),
+      };
+    },
+    { attempts: 2, signal },
+  );
 }
 
 export function getDrawErrorMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message.toLowerCase() : '';
-
-  if (message.includes('not_authenticated')) {
-    return 'Entre novamente para controlar esta rodada.';
-  }
-  if (message.includes('not_host')) {
-    return 'Somente o host pode controlar esta rodada.';
-  }
-  if (message.includes('draw_too_soon')) {
-    return 'Aguarde o intervalo mínimo antes do próximo sorteio.';
-  }
-  if (message.includes('round_not_playing')) {
-    return 'A rodada não está em andamento.';
-  }
-  if (message.includes('no_numbers_left')) {
-    return 'Todos os números desta modalidade já foram sorteados.';
-  }
-  if (message.includes('invalid_status_transition')) {
-    return 'Essa mudança de estado não é permitida.';
-  }
-  if (message.includes('round_not_found') || message.includes('room_not_found')) {
-    return 'Não foi possível localizar a rodada ou sala atual.';
-  }
-  if (message.includes('fetch') || error instanceof TypeError) {
-    return 'Falha de conexão. Verifique a internet e tente novamente.';
-  }
-  return 'Não foi possível atualizar a rodada. Tente novamente.';
+  return mapError(error).mensagem;
 }

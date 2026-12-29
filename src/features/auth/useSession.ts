@@ -28,6 +28,9 @@ export function useSession() {
       if (currentSession?.user.id !== data.session?.user.id) {
         if (currentSession && !data.session) {
           markQueue.clearUser(currentSession.user.id);
+          if (currentSession.user.is_anonymous) {
+            useAuthStore.getState().setAnonymousSessionLost(true);
+          }
         }
         queryClient.clear();
       }
@@ -46,6 +49,9 @@ export function useSession() {
         if (currentSession?.user.id !== nextSession?.user.id) {
           if (currentSession && !nextSession) {
             markQueue.clearUser(currentSession.user.id);
+            if (currentSession.user.is_anonymous) {
+              useAuthStore.getState().setAnonymousSessionLost(true);
+            }
           }
           queryClient.clear();
         }

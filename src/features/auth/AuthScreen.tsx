@@ -4,6 +4,7 @@ import { getSafeRedirect } from './redirect';
 import { useAuthStore } from './authStore';
 import { EmailAuthForm } from './EmailAuthForm';
 import { PreferencesPanel } from '../../app/preferences/PreferencesPanel';
+import { reportConnectionFailure } from '../../lib/network/connectionStore';
 
 interface AuthScreenProps {
   nextPath: string;
@@ -12,6 +13,9 @@ interface AuthScreenProps {
 
 export function AuthScreen({ nextPath, onNavigate }: AuthScreenProps) {
   const session = useAuthStore((state) => state.session);
+  const anonymousSessionLost = useAuthStore(
+    (state) => state.anonymousSessionLost,
+  );
   const [busy, setBusy] = useState<'google' | 'anonymous' | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
   const destination = getSafeRedirect(nextPath, '/profile');
@@ -35,6 +39,7 @@ export function AuthScreen({ nextPath, onNavigate }: AuthScreenProps) {
     try {
       await signInWithGoogle(destination);
     } catch (error) {
+      reportConnectionFailure(error);
       setErrorMessage(getAuthErrorMessage(error, 'google'));
       setBusy(null);
     }
@@ -54,6 +59,7 @@ export function AuthScreen({ nextPath, onNavigate }: AuthScreenProps) {
       }
       onNavigate(destination, true);
     } catch (error) {
+      reportConnectionFailure(error);
       setErrorMessage(getAuthErrorMessage(error, 'anonymous'));
       setBusy(null);
     }
@@ -71,6 +77,12 @@ export function AuthScreen({ nextPath, onNavigate }: AuthScreenProps) {
         <p className="intro-copy">
           Use sua conta, continue com o Google ou entre como convidado.
         </p>
+        {anonymousSessionLost && nextPath.startsWith('/room/') && (
+          <p className="form-message" role="status">
+            A sessão de convidado anterior expirou e não pode ser recuperada.
+            Entre com uma conta ou crie um novo convidado para voltar à sala.
+          </p>
+        )}
         <EmailAuthForm
           onAuthenticated={() => onNavigate(destination, true)}
           onNavigate={onNavigate}

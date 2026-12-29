@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { CreateRoomPayload } from '../../types/rpc';
+import { ErrorNotice } from '../../app/ErrorNotice';
 import { createRoom, getRoomErrorMessage } from './lobbyService';
 
 interface CreateRoomFormProps {
@@ -20,10 +21,14 @@ export function CreateRoomForm({ onCreated }: CreateRoomFormProps) {
   const [config, setConfig] = useState(initialConfig);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [requestError, setRequestError] = useState<unknown>(null);
+  const [rateLimited, setRateLimited] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage('');
+    setRequestError(null);
 
     if (
       config.max_players < 2 ||
@@ -46,7 +51,7 @@ export function CreateRoomForm({ onCreated }: CreateRoomFormProps) {
       const room = await createRoom(config);
       onCreated(room.code);
     } catch (error) {
-      setErrorMessage(getRoomErrorMessage(error, 'create'));
+      setRequestError(error);
     } finally {
       setBusy(false);
     }
@@ -60,7 +65,11 @@ export function CreateRoomForm({ onCreated }: CreateRoomFormProps) {
   }
 
   return (
-    <form className="room-form" onSubmit={(event) => void handleSubmit(event)}>
+    <form
+      className="room-form"
+      onSubmit={(event) => void handleSubmit(event)}
+      ref={formRef}
+    >
       <h2>Criar uma sala</h2>
       <label className="form-field">
         <span>Modo</span>
@@ -158,7 +167,15 @@ export function CreateRoomForm({ onCreated }: CreateRoomFormProps) {
           {errorMessage}
         </p>
       )}
-      <button className="action-button" disabled={busy} type="submit">
+      {requestError !== null && (
+        <ErrorNotice
+          error={requestError}
+          message={getRoomErrorMessage(requestError, 'create')}
+          onRateLimitChange={setRateLimited}
+          onRetry={() => formRef.current?.requestSubmit()}
+        />
+      )}
+      <button className="action-button" disabled={busy || rateLimited} type="submit">
         {busy ? 'Criando…' : 'Criar sala'}
       </button>
     </form>

@@ -22,6 +22,7 @@ import {
 import { toggleMark } from './lib/marks';
 import { usePreferencesStore } from '../../app/preferences/preferencesStore';
 import { vibrate } from '../../lib/haptics';
+import { mapError } from '../../lib/errors/mapError';
 
 export function useMyCard(
   roundId: string,
@@ -137,12 +138,11 @@ export function useMyCard(
       }
     } catch (error) {
       reportConnectionFailure(error);
-      const message = error instanceof Error ? error.message.toLowerCase() : '';
+      const errorType = mapError(error).tipo;
       const networkFailure =
         !navigator.onLine ||
-        error instanceof TypeError ||
-        message.includes('fetch') ||
-        message.includes('network');
+        errorType === 'offline' ||
+        errorType === 'timeout';
       setHasPendingSync(markQueue.get(userId, roundId, cardId) !== null);
       setStorageWarning(!markQueue.isStorageAvailable());
       if (networkFailure) {

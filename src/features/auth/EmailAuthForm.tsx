@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { mapError } from '../../lib/errors/mapError';
+import { reportConnectionFailure } from '../../lib/network/connectionStore';
 import {
   getAuthErrorMessage,
   isEmailConfirmationPending,
@@ -27,6 +29,7 @@ export function EmailAuthForm({
   const [confirmationPending, setConfirmationPending] = useState(false);
   const [resendFeedback, setResendFeedback] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [rateLimitCooldown, setRateLimitCooldown] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -38,6 +41,15 @@ export function EmailAuthForm({
     );
     return () => window.clearTimeout(timer);
   }, [resendCooldown]);
+
+  useEffect(() => {
+    if (rateLimitCooldown === 0) return;
+    const timer = window.setTimeout(
+      () => setRateLimitCooldown((remaining) => remaining - 1),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [rateLimitCooldown]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -69,6 +81,11 @@ export function EmailAuthForm({
       }
       onAuthenticated();
     } catch (error) {
+      reportConnectionFailure(error);
+      const mapped = mapError(error);
+      if (mapped.tipo === 'limite') {
+        setRateLimitCooldown(mapped.retryAfterSeconds);
+      }
       if (isEmailConfirmationPending(error)) {
         setConfirmationPending(true);
         setResendFeedback('');
@@ -76,7 +93,9 @@ export function EmailAuthForm({
           'Seu e-mail ainda não foi confirmado. Use o link enviado para concluir a confirmação ou solicite outro.',
         );
       } else {
-        setErrorMessage(getAuthErrorMessage(error, 'email'));
+        setErrorMessage(mapped.tipo === 'desconhecido'
+          ? getAuthErrorMessage(error, 'email')
+          : mapped.mensagem);
       }
     } finally {
       setBusy(false);
@@ -96,10 +115,13 @@ export function EmailAuthForm({
         'Se este endereço tiver uma confirmação pendente, enviaremos outro e-mail. Confira também o spam.',
       );
       setResendCooldown(CONFIRMATION_RESEND_COOLDOWN_SECONDS);
-    } catch {
-      setResendFeedback(
-        'Não foi possível reenviar agora. Verifique a conexão e tente novamente.',
-      );
+    } catch (error) {
+      reportConnectionFailure(error);
+      const mapped = mapError(error);
+      if (mapped.tipo === 'limite') {
+        setRateLimitCooldown(mapped.retryAfterSeconds);
+      }
+      setResendFeedback(mapped.mensagem);
     } finally {
       setResending(false);
     }
@@ -161,8 +183,14 @@ export function EmailAuthForm({
           {resendFeedback}
         </p>
       )}
-      <button className="action-button auth-submit" disabled={busy} type="submit">
-        {busy
+      <button
+        className="action-button auth-submit"
+        disabled={busy || rateLimitCooldown > 0}
+        type="submit"
+      >
+        {rateLimitCooldown > 0
+          ? `Aguarde ${rateLimitCooldown}s`
+          : busy
           ? 'Aguarde…'
           : signingUp
             ? 'Criar conta'
@@ -193,13 +221,21 @@ export function EmailAuthForm({
       {confirmationPending && !signingUp && (
         <button
           className="secondary-button"
-          disabled={busy || resending || resendCooldown > 0 || !email.trim()}
+          disabled={
+            busy ||
+            resending ||
+            resendCooldown > 0 ||
+            rateLimitCooldown > 0 ||
+            !email.trim()
+          }
           onClick={() => void handleResendConfirmation()}
           type="button"
         >
           {resending
             ? 'Reenviando…'
-            : resendCooldown > 0
+            : rateLimitCooldown > 0
+              ? `Aguarde ${rateLimitCooldown}s`
+              : resendCooldown > 0
               ? `Reenviar em ${resendCooldown}s`
               : 'Reenviar e-mail de confirmação'}
         </button>

@@ -2,7 +2,7 @@ import { lazy, memo, Suspense, useCallback } from 'react';
 import { useRoom } from './useRoom';
 import { useRoomStore } from './roomStore';
 import { Lobby } from './Lobby';
-import { getRoomErrorMessage } from '../lobby/lobbyService';
+import { ErrorNotice } from '../../app/ErrorNotice';
 import { ConnectionBadge } from '../../app/ConnectionBadge';
 import { PreferencesPanel } from '../../app/preferences/PreferencesPanel';
 import { usePreferencesStore } from '../../app/preferences/preferencesStore';
@@ -81,16 +81,13 @@ export function RoomScreen({
       <section className="status-card room-card" aria-labelledby="room-error-title">
         <p className="eyebrow">Bingo Online</p>
         <h1 id="room-error-title">Não foi possível abrir a sala</h1>
-        <p className="form-message form-message--error" role="alert">
-          {getRoomErrorMessage(roomQuery.error, 'join')}
-        </p>
-        <button
-          className="action-button"
-          onClick={() => void roomQuery.refetch()}
-          type="button"
-        >
-          Tentar novamente
-        </button>
+        <ErrorNotice
+          error={roomQuery.error}
+          onLogin={() =>
+            onNavigate(`/login?next=${encodeURIComponent(`/room/${code}`)}`, true)
+          }
+          onRetry={() => void roomQuery.refetch()}
+        />
         <button
           className="text-button"
           onClick={() => onNavigate('/')}
@@ -132,14 +129,13 @@ export function RoomScreen({
       </Suspense>
       {snapshotError && (
         <section className="status-card snapshot-error" role="alert">
-          <p>Não foi possível sincronizar a rodada.</p>
-          <button
-            className="secondary-button"
-            onClick={() => void refreshSnapshot()}
-            type="button"
-          >
-            Tentar sincronizar novamente
-          </button>
+          <ErrorNotice
+            error={snapshotError}
+            onLogin={() =>
+              onNavigate(`/login?next=${encodeURIComponent(`/room/${code}`)}`, true)
+            }
+            onRetry={() => void refreshSnapshot()}
+          />
         </section>
       )}
       <div className="room-game-layout">

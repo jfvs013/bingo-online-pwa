@@ -6,6 +6,7 @@ import {
   reportConnectionFailure,
   setRealtimeConnection,
 } from '../../lib/network/connectionStore';
+import { reportFailureEvent } from '../../lib/observability/events';
 import type { PresenceState } from '../../types/realtime';
 import { useRoomStore } from './roomStore';
 
@@ -178,6 +179,7 @@ export function useRoomChannel(
               status === 'TIMED_OUT' ||
               status === 'CLOSED'
             ) {
+              reportFailureEvent('realtime');
               scheduleReconnect();
             }
           });

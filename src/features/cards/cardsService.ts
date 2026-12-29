@@ -1,4 +1,6 @@
 import { getSupabaseClient } from '../../lib/supabase/client';
+import { mapError } from '../../lib/errors/mapError';
+import { withTimeout } from '../../lib/errors/retry';
 import {
   reportConnectionFailure,
   reportConnectionSuccess,
@@ -50,11 +52,14 @@ export async function getMyCard(roundId: string): Promise<MyCard | null> {
 }
 
 export async function generateCard(roundId: string): Promise<MyCard> {
-  const { data, error } = await getSupabaseClient().rpc('generate_card', {
-    round_id: roundId,
-  });
+  const data = await withTimeout(async (signal) => {
+    const { data: result, error } = await getSupabaseClient()
+      .rpc('generate_card', { round_id: roundId })
+      .abortSignal(signal);
 
-  if (error) throw error;
+    if (error) throw error;
+    return result;
+  });
   reportConnectionSuccess();
   return toMyCard(data);
 }
@@ -63,12 +68,15 @@ export async function updateCardMarks(
   cardId: string,
   markedNumbers: number[],
 ): Promise<MyCard> {
-  const { data, error } = await getSupabaseClient()
-    .from('cards')
-    .update({ marked_numbers: markedNumbers })
-    .eq('id', cardId)
-    .select('id,round_id,card_index,grid,marked_numbers')
-    .maybeSingle();
+  const { data, error } = await withTimeout(async (signal) =>
+    await getSupabaseClient()
+      .from('cards')
+      .update({ marked_numbers: markedNumbers })
+      .eq('id', cardId)
+      .select('id,round_id,card_index,grid,marked_numbers')
+      .abortSignal(signal)
+      .maybeSingle()
+  );
 
   if (error) {
     reportConnectionFailure(error);
@@ -90,22 +98,5 @@ export async function updateCardMarks(
 }
 
 export function getCardErrorMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message.toLowerCase() : '';
-
-  if (message.includes('not_authenticated')) {
-    return 'Entre na sua conta novamente para carregar a cartela.';
-  }
-  if (message.includes('room_not_member') || message.includes('player_banned')) {
-    return 'Você não tem mais acesso à cartela desta sala.';
-  }
-  if (message.includes('round_finished') || message.includes('round_not_current')) {
-    return 'Esta rodada não está mais aceitando cartelas.';
-  }
-  if (message.includes('card_generation_failed')) {
-    return 'Não foi possível gerar uma cartela única. Tente novamente.';
-  }
-  if (message.includes('fetch') || error instanceof TypeError) {
-    return 'Falha de conexão. Verifique a internet e tente novamente.';
-  }
-  return 'Não foi possível carregar ou salvar a cartela. Tente novamente.';
+  return mapError(error).mensagem;
 }

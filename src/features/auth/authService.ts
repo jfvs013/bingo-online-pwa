@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { getSupabaseClient } from '../../lib/supabase/client';
 import { markQueue } from '../../lib/offline/markQueue';
+import { mapError } from '../../lib/errors/mapError';
 import { getSafeRedirect } from './redirect';
 
 export async function signUp(
@@ -85,57 +86,46 @@ export async function signOut(): Promise<void> {
 }
 
 export function isEmailConfirmationPending(error: unknown): boolean {
-  const message = error instanceof Error ? error.message.toLowerCase() : '';
-  return (
-    message.includes('email not confirmed') ||
-    message.includes('email_not_confirmed')
-  );
+  if (typeof error !== 'object' || error === null || !('code' in error)) {
+    return false;
+  }
+  return error.code === 'email_not_confirmed';
 }
 
 export function getAuthErrorMessage(
   error: unknown,
   action: 'email' | 'google' | 'anonymous' | 'session',
 ): string {
-  const message =
-    error instanceof Error ? error.message.toLowerCase() : '';
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error &&
+    typeof error.code === 'string'
+      ? error.code.toLowerCase()
+      : '';
 
-  if (message.includes('already registered')) {
+  if (code === 'user_already_exists' || code === 'email_exists') {
     return 'Este e-mail já está cadastrado. Entre com sua senha.';
   }
-  if (
-    message.includes('password') &&
-    (message.includes('characters') || message.includes('weak'))
-  ) {
+  if (code === 'weak_password') {
     return 'A senha é muito curta. Use uma senha mais longa.';
   }
-  if (message.includes('email not confirmed')) {
+  if (code === 'email_not_confirmed') {
     return 'Confirme seu e-mail pelo link enviado antes de entrar.';
   }
-  if (message.includes('invalid login credentials')) {
+  if (code === 'invalid_credentials') {
     return 'E-mail ou senha incorretos.';
   }
   if (
-    message.includes('provider is not enabled') ||
-    message.includes('unsupported provider') ||
-    (action === 'anonymous' &&
-      message.includes('anonymous') &&
-      message.includes('disabled')) ||
-    (action === 'google' &&
-      message.includes('google') &&
-      message.includes('disabled'))
+    code === 'provider_disabled' ||
+    code === 'anonymous_provider_disabled' ||
+    code === 'unsupported_provider'
   ) {
     return action === 'google'
       ? 'O login com Google ainda não está habilitado neste projeto.'
       : 'O login anônimo está desabilitado neste projeto.';
   }
-  if (message.includes('cancel')) {
-    return 'O login foi cancelado. Você pode tentar novamente.';
-  }
-  if (error instanceof TypeError || message.includes('fetch')) {
-    return 'Não foi possível conectar. Verifique a internet e tente novamente.';
-  }
-  if (action === 'session') {
-    return 'Não foi possível recuperar sua sessão. Tente recarregar a página.';
-  }
-  return 'Não foi possível concluir o login. Verifique os dados e tente novamente.';
+  const mapped = mapError(error);
+  if (mapped.tipo !== 'desconhecido') return mapped.mensagem;
+  return action === 'session'
+    ? 'Não foi possível recuperar sua sessão. Tente recarregar a página.'
+    : 'Não foi possível concluir o login. Verifique os dados e tente novamente.';
 }

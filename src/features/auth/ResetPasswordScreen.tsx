@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import { mapError } from '../../lib/errors/mapError';
+import { reportConnectionFailure } from '../../lib/network/connectionStore';
 import { requestPasswordReset, updatePassword } from './authService';
 
 interface ResetPasswordScreenProps {
@@ -40,16 +42,6 @@ function getRecoveryLinkIssue(): string {
   return '';
 }
 
-function isExpiredSessionError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message.toLowerCase() : '';
-  return (
-    message.includes('session missing') ||
-    message.includes('invalid jwt') ||
-    message.includes('expired') ||
-    message.includes('invalid token')
-  );
-}
-
 export function ResetPasswordScreen({
   session,
   initialized,
@@ -60,6 +52,7 @@ export function ResetPasswordScreen({
   const [password, setPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
+  const [rateLimitCooldown, setRateLimitCooldown] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -73,6 +66,15 @@ export function ResetPasswordScreen({
     };
   }, []);
 
+  useEffect(() => {
+    if (rateLimitCooldown === 0) return;
+    const timer = window.setTimeout(
+      () => setRateLimitCooldown((remaining) => remaining - 1),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [rateLimitCooldown]);
+
   async function handleRequestReset(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -83,10 +85,13 @@ export function ResetPasswordScreen({
       setNotice(
         'Se houver uma conta que possa receber recuperação neste endereço, enviaremos um link. Confira também o spam.',
       );
-    } catch {
-      setErrorMessage(
-        'Não foi possível solicitar o link agora. Verifique a conexão e tente novamente.',
-      );
+    } catch (error) {
+      reportConnectionFailure(error);
+      const mapped = mapError(error);
+      if (mapped.tipo === 'limite') {
+        setRateLimitCooldown(mapped.retryAfterSeconds);
+      }
+      setErrorMessage(mapped.mensagem);
     } finally {
       setBusy(false);
     }
@@ -114,7 +119,8 @@ export function ResetPasswordScreen({
       setPasswordConfirmation('');
       setRecoveryIssue('');
     } catch (error) {
-      if (isExpiredSessionError(error)) {
+      reportConnectionFailure(error);
+      if (mapError(error).tipo === 'sessao-expirada') {
         setRecoveryIssue(
           'Este link de recuperação é inválido ou expirou. Solicite um novo link abaixo.',
         );
@@ -182,8 +188,16 @@ export function ResetPasswordScreen({
                 {notice}
               </p>
             )}
-            <button className="action-button auth-submit" disabled={busy} type="submit">
-              {busy ? 'Enviando…' : 'Enviar link de recuperação'}
+            <button
+              className="action-button auth-submit"
+              disabled={busy || rateLimitCooldown > 0}
+              type="submit"
+            >
+              {rateLimitCooldown > 0
+                ? `Aguarde ${rateLimitCooldown}s`
+                : busy
+                  ? 'Enviando…'
+                  : 'Enviar link de recuperação'}
             </button>
           </form>
         ) : (

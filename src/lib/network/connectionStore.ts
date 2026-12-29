@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { mapError } from '../errors/mapError';
+import { reportFailureEvent } from '../observability/events';
 
 export type ConnectionStatus = 'online' | 'reconnecting' | 'offline';
 export type RealtimeConnection = 'connected' | 'reconnecting' | 'inactive';
@@ -76,15 +78,11 @@ export function reportConnectionSuccess(): void {
 }
 
 export function reportConnectionFailure(error: unknown): void {
-  const message = error instanceof Error ? error.message.toLowerCase() : '';
-  if (
-    error instanceof TypeError ||
-    message.includes('fetch') ||
-    message.includes('network') ||
-    message.includes('timeout')
-  ) {
+  const mapped = mapError(error);
+  if (mapped.tipo === 'offline' || mapped.tipo === 'timeout') {
     useConnectionStore.getState().setServiceReachable(false);
   }
+  reportFailureEvent(mapped.tipo);
 }
 
 let browserListenersAttached = false;

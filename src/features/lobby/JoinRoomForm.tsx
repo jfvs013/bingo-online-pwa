@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { audio } from '../../lib/audio';
 import { tts } from '../../lib/tts';
+import { ErrorNotice } from '../../app/ErrorNotice';
 import { isValidRoomCode, normalizeRoomCode } from './roomCode';
 import { getRoomErrorMessage, joinRoomByCode } from './lobbyService';
 
@@ -16,11 +17,15 @@ export function JoinRoomForm({
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [requestError, setRequestError] = useState<unknown>(null);
+  const [rateLimited, setRateLimited] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const normalizedCode = normalizeRoomCode(code);
     setErrorMessage('');
+    setRequestError(null);
 
     if (!isValidRoomCode(normalizedCode)) {
       setErrorMessage('Informe um código de sala válido com 6 caracteres.');
@@ -39,14 +44,18 @@ export function JoinRoomForm({
       await joinRoomByCode(normalizedCode);
       onNavigate(`/room/${normalizedCode}`);
     } catch (error) {
-      setErrorMessage(getRoomErrorMessage(error, 'join'));
+      setRequestError(error);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form className="room-form" onSubmit={(event) => void handleSubmit(event)}>
+    <form
+      className="room-form"
+      onSubmit={(event) => void handleSubmit(event)}
+      ref={formRef}
+    >
       <h2>Entrar em sala</h2>
       <label className="form-field">
         <span>Código da sala</span>
@@ -65,7 +74,15 @@ export function JoinRoomForm({
           {errorMessage}
         </p>
       )}
-      <button className="action-button" disabled={busy} type="submit">
+      {requestError !== null && (
+        <ErrorNotice
+          error={requestError}
+          message={getRoomErrorMessage(requestError, 'join')}
+          onRateLimitChange={setRateLimited}
+          onRetry={() => formRef.current?.requestSubmit()}
+        />
+      )}
+      <button className="action-button" disabled={busy || rateLimited} type="submit">
         {busy ? 'Entrando…' : 'Entrar na sala'}
       </button>
     </form>

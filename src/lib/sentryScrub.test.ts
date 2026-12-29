@@ -28,7 +28,7 @@ describe('Sentry payload scrubbing', () => {
     expect(serialized).not.toContain('another-secret');
   });
 
-  it('redacts token query parameters and JWTs while preserving safe URLs', () => {
+  it('redacts all URL query strings and JWTs while preserving safe paths', () => {
     const payload = {
       breadcrumb: {
         message: 'https://local.test/rooms/ABC234?tab=players token=private-token',
@@ -39,11 +39,28 @@ describe('Sentry payload scrubbing', () => {
     scrubSentryPayload(payload);
 
     const serialized = JSON.stringify(payload);
-    expect(payload.breadcrumb.message).toContain(
-      'https://local.test/rooms/ABC234?tab=players',
-    );
+    expect(payload.breadcrumb.message).toContain('https://local.test/rooms/ABC234');
+    expect(payload.breadcrumb.message).not.toContain('tab=players');
     expect(serialized).not.toContain('private-token');
     expect(serialized).not.toContain('eyJabcdefghijk');
+  });
+
+  it('filters token values, Authorization, and API-key fields regardless of casing', () => {
+    const payload = {
+      Authorization: 'Bearer authorization-secret',
+      api_key: 'private-api-key',
+      access_token: 'private-access-token',
+      refresh_token: 'private-refresh-token',
+      jwt: 'eyJabcdefghijk.eyJpayload.signature',
+    };
+
+    scrubSentryPayload(payload);
+
+    expect(JSON.stringify(payload)).not.toContain('authorization-secret');
+    expect(JSON.stringify(payload)).not.toContain('private-api-key');
+    expect(JSON.stringify(payload)).not.toContain('private-access-token');
+    expect(JSON.stringify(payload)).not.toContain('private-refresh-token');
+    expect(JSON.stringify(payload)).not.toContain('eyJabcdefghijk');
   });
 
   it('scrubs signed object paths even when they are not absolute URLs', () => {

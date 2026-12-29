@@ -6,6 +6,8 @@ import { useAutoDraw } from './useAutoDraw';
 import { useDraw } from './useDraw';
 import { useRoomStore } from '../room/roomStore';
 import { useConnectionStatus } from '../../lib/network/useConnectionStatus';
+import { mapError } from '../../lib/errors/mapError';
+import { reportConnectionFailure } from '../../lib/network/connectionStore';
 
 interface HostControlsProps {
   roomId: string;
@@ -32,7 +34,9 @@ export const HostControls = memo(function HostControls({
   onStoneDrawn,
   onRefreshSnapshot,
 }: HostControlsProps) {
-  const draw = useDraw(roomId, roundId, onStoneDrawn);
+  const draw = useDraw(roomId, roundId, onStoneDrawn, () => {
+    void onRefreshSnapshot().catch(reportConnectionFailure);
+  });
   const [activeDrawMode, setActiveDrawMode] = useState(drawMode);
   const pendingBingoChecks = useRoomStore(
     (state) => state.pendingBingoChecks.length > 0,
@@ -60,6 +64,9 @@ export const HostControls = memo(function HostControls({
       await onRefreshSnapshot();
     } catch (error) {
       setStatusError(error);
+      if (mapError(error).tipo === 'timeout') {
+        await onRefreshSnapshot().catch(reportConnectionFailure);
+      }
     } finally {
       setIsChangingStatus(false);
     }
@@ -81,6 +88,9 @@ export const HostControls = memo(function HostControls({
       await onRefreshSnapshot();
     } catch (error) {
       setResetError(error);
+      if (mapError(error).tipo === 'timeout') {
+        await onRefreshSnapshot().catch(reportConnectionFailure);
+      }
     } finally {
       setIsChangingStatus(false);
     }

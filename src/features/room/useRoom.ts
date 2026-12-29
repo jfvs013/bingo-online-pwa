@@ -162,13 +162,14 @@ export function useRoom(code: string, userId: string) {
       }
     },
     enabled: Boolean(code && userId),
+    retry: false,
   });
   const roomId = roomQuery.data?.id ?? null;
   const snapshotQuery = useQuery({
     queryKey: ['room-snapshot', roomId, userId],
-    queryFn: () => {
+    queryFn: ({ signal }) => {
       if (!roomId) throw new Error('A sala não está disponível.');
-      return getRoomSyncData(roomId)
+      return getRoomSyncData(roomId, signal)
         .then((data) => {
           reportConnectionSuccess();
           return data;

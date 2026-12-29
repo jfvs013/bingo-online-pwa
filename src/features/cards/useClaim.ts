@@ -10,6 +10,7 @@ import {
 import { useConnectionStatus } from '../../lib/network/useConnectionStatus';
 import { claimBingo } from './claimsService';
 import { createIdempotencyKey } from './lib/idempotency';
+import { mapError } from '../../lib/errors/mapError';
 
 type ClaimAttempt = {
   mode: ClaimedMode;
@@ -102,11 +103,8 @@ export function useClaim(
     },
     onError: (error) => {
       reportConnectionFailure(error);
-      if (
-        error instanceof TypeError ||
-        (error instanceof Error &&
-          /fetch|network|timeout/i.test(error.message))
-      ) {
+      const errorType = mapError(error).tipo;
+      if (errorType === 'offline' || errorType === 'timeout') {
         setRetryOnReconnect(true);
       }
     },

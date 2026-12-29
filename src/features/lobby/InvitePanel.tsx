@@ -1,5 +1,9 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useRef, useState } from 'react';
 import { createRoomInviteUrl } from './roomCode';
+import {
+  createInvitePngFile,
+  shareInvite as shareRoomInvite,
+} from './shareInvite';
 
 const InviteQRCode = lazy(() => import('./InviteQRCode'));
 
@@ -12,6 +16,13 @@ export function InvitePanel({ code }: InvitePanelProps) {
   const codeInput = useRef<HTMLInputElement>(null);
   const linkInput = useRef<HTMLInputElement>(null);
   const [feedback, setFeedback] = useState('');
+  const [pngFile, setPngFile] = useState<File | null>(null);
+  const onPngReady = useCallback(
+    (blob: Blob | null) => {
+      setPngFile(blob ? createInvitePngFile(blob, code) : null);
+    },
+    [code],
+  );
 
   async function copy(
     value: string,
@@ -34,22 +45,23 @@ export function InvitePanel({ code }: InvitePanelProps) {
   }
 
   async function shareInvite() {
-    if (!window.isSecureContext || !navigator.share) {
-      await copy(inviteUrl, linkInput.current, 'Link');
-      return;
-    }
-
-    try {
-      await navigator.share({
-        title: `Convite para o bingo ${code}`,
-        text: `Entre na minha sala de bingo usando o código ${code}.`,
-        url: inviteUrl,
-      });
+    const result = await shareRoomInvite(code, inviteUrl, pngFile, navigator);
+    if (result === 'shared') {
       setFeedback('Convite compartilhado.');
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') return;
+    } else if (result === 'unavailable') {
       await copy(inviteUrl, linkInput.current, 'Link');
     }
+  }
+
+  function downloadPng() {
+    if (!pngFile) return;
+    const downloadUrl = URL.createObjectURL(pngFile);
+    const anchor = document.createElement('a');
+    anchor.href = downloadUrl;
+    anchor.download = pngFile.name;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    setFeedback('QR Code preparado para baixar.');
   }
 
   return (
@@ -58,7 +70,11 @@ export function InvitePanel({ code }: InvitePanelProps) {
       <h2 id="invite-title">Compartilhe a sala</h2>
       <div className="invite-qr">
         <Suspense fallback={<p role="status">Carregando QR Code…</p>}>
-          <InviteQRCode code={code} inviteUrl={inviteUrl} />
+          <InviteQRCode
+            code={code}
+            inviteUrl={inviteUrl}
+            onPngReady={onPngReady}
+          />
         </Suspense>
       </div>
       <p className="invite-qr-caption">
@@ -105,6 +121,14 @@ export function InvitePanel({ code }: InvitePanelProps) {
           Compartilhar
         </button>
       </div>
+      <button
+        className="secondary-button"
+        disabled={!pngFile}
+        onClick={downloadPng}
+        type="button"
+      >
+        {pngFile ? 'Baixar QR Code PNG' : 'Preparando QR Code…'}
+      </button>
       {feedback && (
         <p className="form-message" role="status">
           {feedback}

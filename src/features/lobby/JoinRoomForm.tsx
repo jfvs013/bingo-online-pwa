@@ -47,7 +47,7 @@ export function JoinRoomForm({
 
   return (
     <form className="room-form" onSubmit={(event) => void handleSubmit(event)}>
-      <h2>Entrar por código</h2>
+      <h2>Entrar em sala</h2>
       <label className="form-field">
         <span>Código da sala</span>
         <input

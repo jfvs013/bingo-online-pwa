@@ -322,9 +322,80 @@ h1 {
   color: #fecaca;
 }
 
+.profile-page {
+  width: min(100%, 560px);
+}
+
+.profile-back {
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.home-page {
+  width: min(100%, 720px);
+}
+
+.home-profile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 28px;
+}
+
+.home-avatar {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 2px solid #52647e;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.home-avatar--placeholder {
+  background: #263a55;
+  color: #86efac;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.home-profile-copy {
+  min-width: 0;
+}
+
+.home-greeting,
+.home-nickname {
+  margin: 0;
+}
+
+.home-greeting {
+  color: #c0ccdc;
+  font-size: 0.9375rem;
+}
+
+.home-nickname {
+  overflow-wrap: anywhere;
+  color: #f3f6fc;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.home-profile-hint {
+  color: #9eacc0;
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.home-actions {
+  display: grid;
+  gap: 12px;
+}
+
 .home-action {
   width: 100%;
-  margin-top: 18px;
+  min-height: 48px;
+  margin-top: 0;
 }
 
 .home-card,

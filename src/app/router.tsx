@@ -3,6 +3,7 @@ import { getSafeRedirect } from '../features/auth/redirect';
 
 export type AppRoute =
   | { name: 'home' }
+  | { name: 'rooms' }
   | { name: 'login' }
   | { name: 'reset-password' }
   | { name: 'profile' }
@@ -11,6 +12,7 @@ export type AppRoute =
 
 function resolveRoute(pathname: string): AppRoute {
   if (pathname === '/') return { name: 'home' };
+  if (pathname === '/rooms') return { name: 'rooms' };
   if (pathname === '/login') return { name: 'login' };
   if (pathname === '/reset-password') return { name: 'reset-password' };
   if (pathname === '/profile') return { name: 'profile' };

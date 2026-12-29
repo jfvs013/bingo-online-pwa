@@ -6,6 +6,7 @@ import {
   useSession,
 } from './features/auth';
 import { useAuthStore } from './features/auth/authStore';
+import { HomePage } from './features/home';
 import { HomeScreen } from './features/lobby';
 import { ProfileSetup } from './features/profile';
 import { RoomScreen } from './features/room';
@@ -113,16 +114,39 @@ export default function App() {
   if (route.name === 'profile') {
     return (
       <main className="page-shell">
-        <ProtectedRoute onLogin={() => loginFor('/profile')}>
-          {session && (
-            <ProfileSetup
-              isAnonymous={session.user.is_anonymous ?? false}
-              onNavigate={navigate}
-              userId={session.user.id}
-            />
-          )}
-        </ProtectedRoute>
+        <div className="profile-page">
+          <button
+            aria-label="Voltar ao início"
+            className="secondary-button profile-back"
+            onClick={() => navigate('/')}
+            type="button"
+          >
+            <span aria-hidden="true">←</span>
+            Voltar ao início
+          </button>
+          <ProtectedRoute onLogin={() => loginFor('/profile')}>
+            {session && (
+              <ProfileSetup
+                isAnonymous={session.user.is_anonymous ?? false}
+                onNavigate={navigate}
+                userId={session.user.id}
+              />
+            )}
+          </ProtectedRoute>
+        </div>
       </main>
+    );
+  }
+
+  if (route.name === 'rooms') {
+    return (
+      <HomeScreen
+        connectionError={healthError}
+        connectionStatus={status}
+        onNavigate={navigate}
+        onRetryConnection={() => void refreshHealth()}
+        session={session}
+      />
     );
   }
 
@@ -162,13 +186,5 @@ export default function App() {
     );
   }
 
-  return (
-    <HomeScreen
-      connectionError={healthError}
-      connectionStatus={status}
-      onNavigate={navigate}
-      onRetryConnection={() => void refreshHealth()}
-      session={session}
-    />
-  );
+  return <HomePage onNavigate={navigate} session={session} />;
 }

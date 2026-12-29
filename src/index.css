@@ -1,6 +1,11 @@
 @import "tailwindcss";
 
 :root {
+  --high-contrast-background: #000;
+  --high-contrast-foreground: #fff;
+  --high-contrast-border: #fff;
+  --high-contrast-focus: #ff0;
+  --high-contrast-marked: #fff;
   font-family:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
@@ -33,8 +38,11 @@ body {
 }
 
 button,
-a {
+a,
+input,
+select {
   min-height: 44px;
+  touch-action: manipulation;
 }
 
 button {
@@ -42,7 +50,10 @@ button {
 }
 
 button:focus-visible,
-a:focus-visible {
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
   outline: 3px solid #86efac;
   outline-offset: 3px;
 }
@@ -489,6 +500,13 @@ h1 {
   gap: 4px;
 }
 
+.card-grid-summary {
+  margin: 8px 0 0;
+  color: #c0ccdc;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
 .bingo-card-column-label {
   display: grid;
   min-width: 0;
@@ -666,7 +684,7 @@ button.bingo-card-cell:not(:disabled) {
 
 .volume-control input {
   width: 100%;
-  min-height: 24px;
+  min-height: 44px;
   accent-color: #22c55e;
 }
 
@@ -946,8 +964,8 @@ button.bingo-card-cell:not(:disabled) {
 }
 
 .room-checkbox input {
-  width: 20px;
-  height: 20px;
+  width: 44px;
+  height: 44px;
   accent-color: #22c55e;
 }
 
@@ -1090,6 +1108,50 @@ button.bingo-card-cell:not(:disabled) {
   text-align: center;
 }
 
+.preferences-panel {
+  margin: 0 0 18px;
+  border: 1px solid #34445a;
+  border-radius: 12px;
+  background: #111f33;
+}
+
+.preferences-panel > summary {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 8px 12px;
+  color: #e4ebf5;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.preferences-options {
+  display: grid;
+  gap: 8px;
+  padding: 8px 12px 14px;
+}
+
+.preference-option {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  color: #e4ebf5;
+  line-height: 1.4;
+}
+
+.preference-option input {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  accent-color: #22c55e;
+}
+
+.preferences-options .volume-control {
+  padding-top: 4px;
+}
+
 @media (max-width: 640px) {
   .room-game-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -1121,6 +1183,16 @@ button.bingo-card-cell:not(:disabled) {
     border-radius: 6px;
   }
 
+  .card-panel-heading {
+    align-items: start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .card-mark-count {
+    text-align: left;
+  }
+
   .sound-controls {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1128,4 +1200,59 @@ button.bingo-card-cell:not(:disabled) {
   .sound-controls .secondary-button {
     width: 100%;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+html[data-contrast="high"] {
+  color-scheme: dark;
+}
+
+html[data-contrast="high"] *,
+html[data-contrast="high"] *::before,
+html[data-contrast="high"] *::after {
+  border-color: var(--high-contrast-border) !important;
+  background-color: var(--high-contrast-background) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: var(--high-contrast-foreground) !important;
+}
+
+html[data-contrast="high"] button:focus-visible,
+html[data-contrast="high"] a:focus-visible,
+html[data-contrast="high"] input:focus-visible,
+html[data-contrast="high"] select:focus-visible,
+html[data-contrast="high"] summary:focus-visible {
+  outline-color: var(--high-contrast-focus) !important;
+}
+
+html[data-contrast="high"] .bingo-card-cell--marked,
+html[data-contrast="high"] .bingo-card-cell--free {
+  border: 3px double var(--high-contrast-focus) !important;
+  background-color: var(--high-contrast-marked) !important;
+  color: var(--high-contrast-background) !important;
+}
+
+html[data-contrast="high"] .bingo-card-cell--marked span,
+html[data-contrast="high"] .bingo-card-cell--free span {
+  color: var(--high-contrast-background) !important;
+}
+
+html[data-contrast="high"] button:disabled {
+  opacity: 1;
+  text-decoration: line-through;
+}
+
+html[data-contrast="high"] .status-indicator,
+html[data-contrast="high"] .player-presence {
+  border: 2px solid var(--high-contrast-foreground);
 }

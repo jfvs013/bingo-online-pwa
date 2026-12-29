@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import {
   AnimatePresence,
   LazyMotion,
@@ -9,26 +9,13 @@ import {
 import { audio } from '../../lib/audio';
 import { cancelPendingSpeech, tts } from '../../lib/tts';
 import { useRoomStore } from '../room/roomStore';
-
-interface WakeLockHandle extends EventTarget {
-  release(): Promise<void>;
-}
-
-interface WakeLockApi {
-  request(type: 'screen'): Promise<WakeLockHandle>;
-}
-
-type NavigatorWithWakeLock = Navigator & {
-  wakeLock?: WakeLockApi;
-};
+import { usePreferencesStore } from '../../app/preferences/preferencesStore';
 
 interface GlobeProps {
   roundId: string;
   mode: '75' | '90';
   number: number | null;
   totalDrawn: number;
-  isHost: boolean;
-  isPlaying: boolean;
 }
 
 function getColumnLetter(number: number): string | null {
@@ -45,22 +32,18 @@ export function Globe({
   mode,
   number,
   totalDrawn,
-  isHost,
-  isPlaying,
 }: GlobeProps) {
-  const isMuted = useRoomStore((state) => state.isMuted);
-  const volume = useRoomStore((state) => state.volume);
+  const isMuted = usePreferencesStore((state) => state.isMuted);
+  const volume = usePreferencesStore((state) => state.volume);
   const audioReady = useRoomStore((state) => state.audioReady);
-  const setMuted = useRoomStore((state) => state.setMuted);
-  const setVolume = useRoomStore((state) => state.setVolume);
+  const setMuted = usePreferencesStore((state) => state.setMuted);
+  const setVolume = usePreferencesStore((state) => state.setVolume);
   const setAudioReady = useRoomStore((state) => state.setAudioReady);
   const soundError = useRoomStore((state) => state.soundError);
   const setSoundError = useRoomStore((state) => state.setSoundError);
-  const [wakeLockAvailable, setWakeLockAvailable] = useState<boolean | null>(
-    null,
-  );
-  const [wakeLockActive, setWakeLockActive] = useState(false);
   const reduceMotion = useReducedMotion();
+  const needsSoundActivation =
+    !audioReady || (tts.isAvailable() && !tts.isReady());
 
   useEffect(() => {
     audio.setVolume(isMuted ? 0 : volume);
@@ -70,79 +53,52 @@ export function Globe({
     const updateAudioState = () => {
       if (document.visibilityState !== 'visible') {
         cancelPendingSpeech();
+        setAudioReady(false);
+        return;
       }
-      const ready = audio.isReady() && tts.isReady();
+      const ready =
+        audio.isReady() || (tts.isAvailable() && tts.isReady());
       setAudioReady(ready);
     };
     document.addEventListener('visibilitychange', updateAudioState);
+    const unsubscribe = audio.onStateChange(updateAudioState);
     updateAudioState();
-    return () => document.removeEventListener('visibilitychange', updateAudioState);
+    return () => {
+      document.removeEventListener('visibilitychange', updateAudioState);
+      unsubscribe();
+    };
   }, [setAudioReady]);
 
-  useEffect(() => {
-    if (!isHost || !isPlaying) {
-      setWakeLockAvailable(null);
-      setWakeLockActive(false);
-      return;
-    }
-
-    const wakeLock = (navigator as NavigatorWithWakeLock).wakeLock;
-    if (!wakeLock) {
-      setWakeLockAvailable(false);
-      setWakeLockActive(false);
-      return;
-    }
-
-    let active = true;
-    let lock: WakeLockHandle | null = null;
-    const requestLock = async () => {
-      if (document.visibilityState !== 'visible') return;
-      try {
-        const nextLock = await wakeLock.request('screen');
-        if (!active) {
-          await nextLock.release();
-          return;
-        }
-        lock = nextLock;
-        setWakeLockAvailable(true);
-        setWakeLockActive(true);
-        nextLock.addEventListener('release', () => setWakeLockActive(false), {
-          once: true,
-        });
-      } catch {
-        if (active) {
-          setWakeLockAvailable(true);
-          setWakeLockActive(false);
-        }
-      }
-    };
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') void requestLock();
-    };
-
-    void requestLock();
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      active = false;
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      if (lock) {
-        void lock.release().then(undefined, () => {
-          if (active) setWakeLockActive(false);
-        });
-      }
-    };
-  }, [isHost, isPlaying]);
-
-  const activateSound = async () => {
+  const activateSound = () => {
     setSoundError(null);
+    let audioUnlock: Promise<void>;
+    let speechUnlock: Promise<void>;
     try {
-      await Promise.all([audio.unlock(), tts.unlock()]);
-      audio.setVolume(isMuted ? 0 : volume);
-      setAudioReady(true);
+      audioUnlock = audio.unlock();
     } catch {
-      setAudioReady(false);
-      setSoundError('Não foi possível ativar o som neste navegador.');
+      audioUnlock = Promise.reject(
+        new Error('Não foi possível ativar os efeitos sonoros.'),
+      );
     }
+    try {
+      speechUnlock = tts.unlock();
+    } catch {
+      speechUnlock = Promise.reject(
+        new Error('Não foi possível ativar a locução.'),
+      );
+    }
+    void Promise.allSettled([audioUnlock, speechUnlock]).then((results) => {
+      audio.setVolume(isMuted ? 0 : volume);
+      const ready = audio.isReady() || tts.isReady();
+      setAudioReady(ready);
+      if (!ready) {
+        setSoundError('Não foi possível ativar o som neste navegador.');
+      } else if (results[1].status === 'rejected' && audio.isReady()) {
+        setSoundError(
+          'A locução não está disponível; os efeitos sonoros continuam ativos.',
+        );
+      }
+    });
   };
 
   const letter = number === null || mode !== '75' ? null : getColumnLetter(number);
@@ -197,9 +153,9 @@ export function Globe({
       </div>
 
       <div className="sound-controls">
-        {!audioReady ? (
-          <button className="secondary-button" onClick={() => void activateSound()} type="button">
-            Ativar som
+        {needsSoundActivation ? (
+          <button className="secondary-button" onClick={activateSound} type="button">
+            {tts.isReady() ? 'Reativar som' : 'Ativar som'}
           </button>
         ) : (
           <button
@@ -236,15 +192,6 @@ export function Globe({
       {soundError && (
         <p className="form-message form-message--error" role="alert">
           {soundError}
-        </p>
-      )}
-      {isHost && isPlaying && (
-        <p className="helper-copy wake-lock-hint" role="status">
-          {wakeLockActive
-            ? 'A tela está ativa para ajudar a manter o sorteio automático.'
-            : wakeLockAvailable === false
-              ? 'Mantenha esta tela aberta para não atrasar o sorteio automático.'
-              : 'Mantenha esta tela aberta; o navegador pode suspender timers em segundo plano.'}
         </p>
       )}
     </section>

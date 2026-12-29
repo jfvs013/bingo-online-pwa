@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { useProfile } from '../profile/useProfile';
 import { JoinRoomForm } from '../lobby/JoinRoomForm';
+import { PreferencesPanel } from '../../app/preferences/PreferencesPanel';
 
 interface HomePageProps {
   session: Session | null;
@@ -25,6 +26,10 @@ export function HomePage({ session, onNavigate }: HomePageProps) {
     <main className="page-shell">
       <section className="status-card home-page" aria-labelledby="welcome-title">
         <p className="eyebrow">Bingo Online</p>
+        <details className="preferences-panel">
+          <summary>Preferências</summary>
+          <PreferencesPanel />
+        </details>
         <div className="home-profile">
           {profile?.avatar_url ? (
             <img

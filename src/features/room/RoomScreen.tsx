@@ -11,6 +11,9 @@ import {
   StoneHistory,
 } from '../globe';
 import { ConnectionBadge } from '../../app/ConnectionBadge';
+import { PreferencesPanel } from '../../app/preferences/PreferencesPanel';
+import { usePreferencesStore } from '../../app/preferences/preferencesStore';
+import { useWakeLock } from '../../lib/wakeLock/useWakeLock';
 
 interface RoomScreenProps {
   code: string;
@@ -30,6 +33,13 @@ export function RoomScreen({
     refreshSnapshot,
     applyStone,
   } = useRoom(code, userId);
+  const keepScreenAwake = usePreferencesStore(
+    (state) => state.keepScreenAwake,
+  );
+  const wakeLockStatus = useWakeLock(
+    keepScreenAwake,
+    Boolean(roomQuery.data),
+  );
   const onlineUserIds = useRoomStore((state) => state.onlineUserIds);
   const currentNumber = useRoomStore((state) => state.currentNumber);
   const totalDrawn = useRoomStore((state) => state.totalDrawn);
@@ -76,6 +86,21 @@ export function RoomScreen({
   return (
     <div className="room-screen-content">
       <ConnectionBadge />
+      <details className="preferences-panel">
+        <summary>Preferências</summary>
+        <PreferencesPanel />
+      </details>
+      {keepScreenAwake && (
+        <p className="helper-copy wake-lock-hint" role="status">
+          {wakeLockStatus === 'active'
+            ? 'A tela está ativa enquanto você está nesta sala.'
+            : wakeLockStatus === 'unsupported'
+              ? 'Este navegador não oferece tela ativa. Ajuste o bloqueio automático do aparelho para manter a sala visível.'
+              : wakeLockStatus === 'error'
+                ? 'Não foi possível manter a tela ativa. Ajuste o bloqueio automático do aparelho.'
+                : 'A tela pode ser suspensa quando o aparelho entra em economia de bateria.'}
+        </p>
+      )}
       <BingoOverlay />
       {snapshotError && (
         <section className="status-card snapshot-error" role="alert">
@@ -92,8 +117,6 @@ export function RoomScreen({
       <div className="room-game-layout">
         <div className="room-game-column">
           <Globe
-            isHost={isHost}
-            isPlaying={roundStatus === 'playing'}
             mode={mode}
             number={currentNumber}
             roundId={roundId}

@@ -18,6 +18,10 @@ import {
 } from './lib/network/connectionStore';
 import { useRouter } from './app/router';
 import { getSafeRedirect } from './features/auth/redirect';
+import { usePreferencesStore } from './app/preferences/preferencesStore';
+import { audio } from './lib/audio';
+import { tts } from './lib/tts';
+import { useRoomStore } from './features/room/roomStore';
 
 type HealthStatus = 'checking' | 'online' | 'offline' | 'missing-config';
 
@@ -27,10 +31,82 @@ export default function App() {
   const { route, navigate } = useRouter();
   const { initialized, initializationError, refreshSession } = useSession();
   const session = useAuthStore((state) => state.session);
+  const highContrastEnabled = usePreferencesStore(
+    (state) => state.highContrastEnabled,
+  );
   const [status, setStatus] = useState<HealthStatus>(
     supabaseConfig ? 'checking' : 'missing-config',
   );
   const [healthError, setHealthError] = useState('');
+
+  useEffect(() => {
+    document.documentElement.dataset.contrast = highContrastEnabled
+      ? 'high'
+      : 'standard';
+  }, [highContrastEnabled]);
+
+  useEffect(() => {
+    let active = true;
+    let attempting = false;
+    const gestureEvents: Array<keyof WindowEventMap> = [
+      'pointerup',
+      'click',
+      'keydown',
+    ];
+    const removeListeners = () => {
+      gestureEvents.forEach((eventName) =>
+        window.removeEventListener(eventName, activateFromGesture),
+      );
+    };
+    const activateFromGesture = () => {
+      if (attempting) return;
+      attempting = true;
+      audio.setVolume(
+        usePreferencesStore.getState().isMuted
+          ? 0
+          : usePreferencesStore.getState().volume,
+      );
+      let audioUnlock: Promise<void>;
+      let speechUnlock: Promise<void>;
+      try {
+        audioUnlock = audio.unlock();
+      } catch (error) {
+        audioUnlock = Promise.reject(error);
+      }
+      try {
+        speechUnlock = tts.unlock();
+      } catch (error) {
+        speechUnlock = Promise.reject(error);
+      }
+      void Promise.allSettled([audioUnlock, speechUnlock]).then((results) => {
+        if (!active) return;
+        const audioReady = audio.isReady();
+        const speechReady = tts.isReady();
+        useRoomStore.getState().setAudioReady(audioReady || speechReady);
+        if (audioReady || speechReady) {
+          useRoomStore.getState().setSoundError(
+            results[1].status === 'rejected' && audioReady
+              ? 'A locução não está disponível; os efeitos sonoros continuam ativos.'
+              : null,
+          );
+          removeListeners();
+        } else {
+          useRoomStore
+            .getState()
+            .setSoundError('Toque em “Reativar som” para permitir o áudio.');
+        }
+        attempting = false;
+      });
+    };
+
+    gestureEvents.forEach((eventName) =>
+      window.addEventListener(eventName, activateFromGesture),
+    );
+    return () => {
+      active = false;
+      removeListeners();
+    };
+  }, []);
 
   const refreshHealth = useCallback(async () => {
     if (!supabaseConfig) {

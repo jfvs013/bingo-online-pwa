@@ -3,6 +3,7 @@ import { getAuthErrorMessage, signInAnonymously, signInWithGoogle } from './auth
 import { getSafeRedirect } from './redirect';
 import { useAuthStore } from './authStore';
 import { EmailAuthForm } from './EmailAuthForm';
+import { PreferencesPanel } from '../../app/preferences/PreferencesPanel';
 
 interface AuthScreenProps {
   nextPath: string;
@@ -62,6 +63,10 @@ export function AuthScreen({ nextPath, onNavigate }: AuthScreenProps) {
     <main className="page-shell">
       <section className="status-card auth-card" aria-labelledby="auth-title">
         <p className="eyebrow">Bingo Online</p>
+        <details className="preferences-panel">
+          <summary>Preferências</summary>
+          <PreferencesPanel />
+        </details>
         <h1 id="auth-title">Entre para jogar</h1>
         <p className="intro-copy">
           Use sua conta, continue com o Google ou entre como convidado.

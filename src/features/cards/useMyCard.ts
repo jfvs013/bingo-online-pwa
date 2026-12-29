@@ -20,6 +20,8 @@ import {
   type MyCard,
 } from './cardsService';
 import { toggleMark } from './lib/marks';
+import { usePreferencesStore } from '../../app/preferences/preferencesStore';
+import { vibrate } from '../../lib/haptics';
 
 export function useMyCard(
   roundId: string,
@@ -227,6 +229,7 @@ export function useMyCard(
       const currentCard = queryClient.getQueryData<MyCard | null>(queryKey);
       if (!currentCard) return;
 
+      vibrate('mark', usePreferencesStore.getState().vibrationEnabled);
       const nextMarks = toggleMark(currentCard.marked_numbers, number);
       const queued = { userId, roundId, cardId: currentCard.id, markedNumbers: nextMarks };
       pendingMarks.current = nextMarks;

@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import { CreateRoomForm } from './CreateRoomForm';
 import { JoinRoomForm } from './JoinRoomForm';
 import { ConnectionBadge } from '../../app/ConnectionBadge';
+import { PreferencesPanel } from '../../app/preferences/PreferencesPanel';
 
 type ConnectionStatus = 'checking' | 'online' | 'offline' | 'missing-config';
 
@@ -24,6 +25,10 @@ export function HomeScreen({
     <main className="page-shell">
       <section className="status-card home-card" aria-labelledby="welcome-title">
         <p className="eyebrow">Bingo Online</p>
+        <details className="preferences-panel">
+          <summary>Preferências</summary>
+          <PreferencesPanel />
+        </details>
         <h1 id="welcome-title">Sua próxima rodada começa aqui.</h1>
         <p className="intro-copy">
           Crie uma sala privada ou entre em uma sala usando seu código de

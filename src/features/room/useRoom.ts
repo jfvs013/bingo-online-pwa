@@ -22,6 +22,8 @@ import { shouldApplySnapshot, useRoomStore } from './roomStore';
 import { useRoomChannel } from './useRoomChannel';
 import { useRoomResync } from './useRoomResync';
 import { markQueue } from '../../lib/offline/markQueue';
+import { usePreferencesStore } from '../../app/preferences/preferencesStore';
+import { vibrate } from '../../lib/haptics';
 import {
   reportConnectionFailure,
   reportConnectionSuccess,
@@ -98,7 +100,13 @@ function decodeBingoResult(payload: unknown): BingoResultEvent | null {
 
 function playBingoFeedback(): void {
   const state = useRoomStore.getState();
-  if (state.isMuted || !state.audioReady || !audio.isReady()) return;
+  if (
+    usePreferencesStore.getState().isMuted ||
+    !state.audioReady ||
+    !audio.isReady()
+  ) {
+    return;
+  }
 
   if (
     'speechSynthesis' in window &&
@@ -204,9 +212,11 @@ export function useRoom(code: string, userId: string) {
           ? Date.parse(snapshotData.snapshot.round.last_drawn_at)
           : Number.NaN;
         const roomState = useRoomStore.getState();
+        const preferences = usePreferencesStore.getState();
         const maySpeak =
           latestNumber !== undefined &&
-          !roomState.isMuted &&
+          !preferences.isMuted &&
+          preferences.volume > 0 &&
           roomState.audioReady &&
           shouldSpeakStone(
             drawnAtMs,
@@ -218,7 +228,7 @@ export function useRoom(code: string, userId: string) {
           void speakStone(
             latestNumber,
             snapshotData.snapshot.room.mode,
-            roomState.volume,
+            preferences.volume,
           ).catch(() => {
             audio.beep();
             setSoundError('A locução falhou; foi usado o bipe como alternativa.');
@@ -298,14 +308,21 @@ export function useRoom(code: string, userId: string) {
       }
 
       drawState.applyStone(event, roomSnapshot.room.history_count);
+      vibrate(
+        'stone',
+        usePreferencesStore.getState().vibrationEnabled,
+      );
       if (roomSnapshot.room.auto_mark) {
         void queryClient.invalidateQueries({
           queryKey: ['my-card', userId, event.round_id],
         });
       }
       const updatedState = useRoomStore.getState();
+      const preferences = usePreferencesStore.getState();
       const shouldSpeak =
-        !updatedState.isMuted &&
+        !preferences.isMuted &&
+        preferences.volume > 0 &&
+        updatedState.audioReady &&
         shouldSpeakStone(
           event.drawn_at_server_ms,
           updatedState.serverOffsetMs,
@@ -319,7 +336,7 @@ export function useRoom(code: string, userId: string) {
       void speakStone(
         event.number,
         roomSnapshot.room.mode,
-        updatedState.volume,
+        preferences.volume,
       ).catch(() => {
         audio.beep();
         setSoundError('A locução falhou; foi usado o bipe como alternativa.');
@@ -364,8 +381,19 @@ export function useRoom(code: string, userId: string) {
     (payload: unknown) => {
       const event = decodeBingoResult(payload);
       if (!event) return;
+      const previous = useRoomStore
+        .getState()
+        .bingoQueue.find(
+          (notice) => notice.checking.claim_id === event.claim_id,
+        );
       receiveBingoResult(event);
-      if (event.valid) playBingoFeedback();
+      if (!previous?.result) {
+        vibrate(
+          'bingo',
+          usePreferencesStore.getState().vibrationEnabled,
+        );
+        if (event.valid) playBingoFeedback();
+      }
     },
     [receiveBingoResult],
   );

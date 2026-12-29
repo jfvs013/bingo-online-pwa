@@ -2,29 +2,40 @@ export interface AudioService {
   unlock(): Promise<void>;
   beep(): void;
   isReady(): boolean;
+  onStateChange(listener: () => void): () => void;
   setVolume(volume: number): void;
 }
 
 let audioContext: AudioContext | null = null;
 let masterGain: GainNode | null = null;
 let masterVolume = 0.6;
+const stateListeners = new Set<() => void>();
 
 function getContext(): AudioContext {
   if (!audioContext) {
+    if (typeof AudioContext === 'undefined') {
+      throw new Error('Este navegador não oferece suporte a áudio.');
+    }
     audioContext = new AudioContext();
     masterGain = audioContext.createGain();
     masterGain.gain.value = masterVolume;
     masterGain.connect(audioContext.destination);
+    audioContext.addEventListener('statechange', () => {
+      stateListeners.forEach((listener) => listener());
+    });
   }
   return audioContext;
 }
 
 export const audio: AudioService = {
-  async unlock() {
+  unlock() {
     const context = getContext();
-    if (context.state !== 'running') {
-      await context.resume();
-    }
+    if (context.state === 'running') return Promise.resolve();
+    return context.resume().then(() => {
+      if (context.state !== 'running') {
+        throw new Error('O navegador não conseguiu reativar o áudio.');
+      }
+    });
   },
 
   beep() {
@@ -48,6 +59,11 @@ export const audio: AudioService = {
 
   isReady() {
     return audioContext?.state === 'running';
+  },
+
+  onStateChange(listener) {
+    stateListeners.add(listener);
+    return () => stateListeners.delete(listener);
   },
 
   setVolume(volume) {

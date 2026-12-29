@@ -31,8 +31,6 @@ interface RoomState {
   recentNumbers: number[];
   drawnNumbers: number[] | null;
   serverOffsetMs: number;
-  isMuted: boolean;
-  volume: number;
   audioReady: boolean;
   soundError: string | null;
   bingoQueue: QueuedBingoNotice[];
@@ -43,8 +41,6 @@ interface RoomState {
   applyStone: (event: StoneDrawnEvent, historyCount: number) => void;
   resetDrawState: () => void;
   setRoundStatus: (status: RoomStatus) => void;
-  setMuted: (muted: boolean) => void;
-  setVolume: (volume: number) => void;
   setAudioReady: (ready: boolean) => void;
   setSoundError: (message: string | null) => void;
   receiveBingoChecking: (event: BingoCheckingEvent) => void;
@@ -76,8 +72,6 @@ export const useRoomStore = create<RoomState>((set) => ({
   recentNumbers: [],
   drawnNumbers: null,
   serverOffsetMs: 0,
-  isMuted: false,
-  volume: 0.6,
   audioReady: false,
   soundError: null,
   bingoQueue: [],
@@ -135,8 +129,6 @@ export const useRoomStore = create<RoomState>((set) => ({
       pendingBingoChecks: [],
     }),
   setRoundStatus: (roundStatus) => set({ roundStatus }),
-  setMuted: (isMuted) => set({ isMuted }),
-  setVolume: (volume) => set({ volume: Math.min(1, Math.max(0, volume)) }),
   setAudioReady: (audioReady) => set({ audioReady }),
   setSoundError: (soundError) => set({ soundError }),
   receiveBingoChecking: (event) =>

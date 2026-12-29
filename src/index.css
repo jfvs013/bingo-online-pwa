@@ -194,6 +194,36 @@ h1 {
   align-items: center;
   justify-content: center;
   margin-top: 18px;
+}
+
+.pwa-update-toast {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 80;
+  width: min(420px, calc(100vw - 32px));
+  padding: 16px;
+  border: 1px solid #4b647e;
+  border-radius: 16px;
+  background: #142033;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 35%);
+}
+
+.pwa-update-toast p {
+  margin: 0;
+  color: #f3f6fc;
+  line-height: 1.5;
+}
+
+.pwa-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.pwa-update-actions button {
+  margin-top: 0;
   padding: 0 18px;
   border: 0;
   border-radius: 10px;

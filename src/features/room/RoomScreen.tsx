@@ -1,19 +1,44 @@
+import { lazy, memo, Suspense, useCallback } from 'react';
 import { useRoom } from './useRoom';
 import { useRoomStore } from './roomStore';
 import { Lobby } from './Lobby';
 import { getRoomErrorMessage } from '../lobby/lobbyService';
-import { CardPanel } from '../cards/CardPanel';
-import { BingoOverlay } from './BingoOverlay';
-import {
-  FullBoard,
-  Globe,
-  HostControls,
-  StoneHistory,
-} from '../globe';
 import { ConnectionBadge } from '../../app/ConnectionBadge';
 import { PreferencesPanel } from '../../app/preferences/PreferencesPanel';
 import { usePreferencesStore } from '../../app/preferences/preferencesStore';
 import { useWakeLock } from '../../lib/wakeLock/useWakeLock';
+
+const CardPanel = lazy(() =>
+  import('../cards/CardPanel').then((module) => ({
+    default: module.CardPanel,
+  })),
+);
+const BingoOverlay = lazy(() =>
+  import('./BingoOverlay').then((module) => ({
+    default: module.BingoOverlay,
+  })),
+);
+const FullBoard = lazy(() =>
+  import('../globe/FullBoard').then((module) => ({
+    default: module.FullBoard,
+  })),
+);
+const Globe = lazy(() =>
+  import('../globe/Globe').then((module) => ({
+    default: module.Globe,
+  })),
+);
+const HostControls = lazy(() =>
+  import('../globe/HostControls').then((module) => ({
+    default: module.HostControls,
+  })),
+);
+const StoneHistory = lazy(() =>
+  import('../globe/StoneHistory').then((module) => ({
+    default: module.StoneHistory,
+  })),
+);
+const MemoizedLobby = memo(Lobby);
 
 interface RoomScreenProps {
   code: string;
@@ -40,6 +65,7 @@ export function RoomScreen({
     keepScreenAwake,
     Boolean(roomQuery.data),
   );
+  const leaveRoom = useCallback(() => onNavigate('/'), [onNavigate]);
   const onlineUserIds = useRoomStore((state) => state.onlineUserIds);
   const currentNumber = useRoomStore((state) => state.currentNumber);
   const totalDrawn = useRoomStore((state) => state.totalDrawn);
@@ -101,7 +127,9 @@ export function RoomScreen({
                 : 'A tela pode ser suspensa quando o aparelho entra em economia de bateria.'}
         </p>
       )}
-      <BingoOverlay />
+      <Suspense fallback={null}>
+        <BingoOverlay />
+      </Suspense>
       {snapshotError && (
         <section className="status-card snapshot-error" role="alert">
           <p>Não foi possível sincronizar a rodada.</p>
@@ -116,44 +144,70 @@ export function RoomScreen({
       )}
       <div className="room-game-layout">
         <div className="room-game-column">
-          <Globe
-            mode={mode}
-            number={currentNumber}
-            roundId={roundId}
-            totalDrawn={totalDrawn}
-          />
-          <StoneHistory mode={mode} numbers={recentNumbers} />
+          <Suspense
+            fallback={
+              <section className="status-card globe-panel" role="status">
+                <h2>Sorteio</h2>
+                <p>
+                  {currentNumber === null
+                    ? 'Aguardando a primeira pedra.'
+                    : `Pedra atual: ${currentNumber}`}
+                </p>
+              </section>
+            }
+          >
+            <Globe
+              mode={mode}
+              number={currentNumber}
+              roundId={roundId}
+              totalDrawn={totalDrawn}
+            />
+          </Suspense>
+          <Suspense fallback={<p role="status">Carregando histórico…</p>}>
+            <StoneHistory mode={mode} numbers={recentNumbers} />
+          </Suspense>
           {isHost && drawnNumbers !== null && (
-            <FullBoard drawnNumbers={drawnNumbers} mode={mode} />
+            <Suspense fallback={<p role="status">Carregando grade…</p>}>
+              <FullBoard drawnNumbers={drawnNumbers} mode={mode} />
+            </Suspense>
           )}
         </div>
-        <CardPanel
-          autoMark={snapshot?.room.auto_mark ?? room.auto_mark}
-          key={`${userId}:${roundId}`}
-          roundId={roundId}
-          roundNumber={roundNumber}
-          roundStatus={roundStatus}
-          userId={userId}
-          currentNumber={currentNumber}
-          nickname={currentPlayer?.nickname ?? 'Jogador'}
-          winRules={room.win_rules}
-        />
+        <Suspense
+          fallback={
+            <section className="status-card card-panel" role="status">
+              <p>Carregando sua cartela…</p>
+            </section>
+          }
+        >
+          <CardPanel
+            autoMark={snapshot?.room.auto_mark ?? room.auto_mark}
+            key={`${userId}:${roundId}`}
+            roundId={roundId}
+            roundNumber={roundNumber}
+            roundStatus={roundStatus}
+            userId={userId}
+            nickname={currentPlayer?.nickname ?? 'Jogador'}
+            winRules={room.win_rules}
+          />
+        </Suspense>
       </div>
       {isHost && snapshot && (
-        <HostControls
-          autoIntervalSec={snapshot.room.auto_interval_sec}
-          drawMode={snapshot.room.draw_mode}
-          mode={snapshot.room.mode}
-          onRefreshSnapshot={refreshSnapshot}
-          onStoneDrawn={applyStone}
-          roomId={room.id}
-          roundId={snapshot.round.id}
-          status={snapshot.round.status}
-        />
+        <Suspense fallback={<p role="status">Carregando controles do host…</p>}>
+          <HostControls
+            autoIntervalSec={snapshot.room.auto_interval_sec}
+            drawMode={snapshot.room.draw_mode}
+            mode={snapshot.room.mode}
+            onRefreshSnapshot={refreshSnapshot}
+            onStoneDrawn={applyStone}
+            roomId={room.id}
+            roundId={snapshot.round.id}
+            status={snapshot.round.status}
+          />
+        </Suspense>
       )}
-      <Lobby
+      <MemoizedLobby
         currentUserId={userId}
-        onLeave={() => onNavigate('/')}
+        onLeave={leaveRoom}
         onlineUserIds={onlineUserIds}
         room={room}
       />

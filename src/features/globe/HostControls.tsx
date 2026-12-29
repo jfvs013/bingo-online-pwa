@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import type { RoomStatus } from '../../types/domain';
 import type { StoneDrawnEvent } from '../../types/realtime';
 import { getDrawErrorMessage, resetRound, setRoomStatus } from './drawService';
@@ -22,7 +22,7 @@ function isDrawTooSoon(error: unknown): boolean {
   return error instanceof Error && error.message.toLowerCase().includes('draw_too_soon');
 }
 
-export function HostControls({
+export const HostControls = memo(function HostControls({
   roomId,
   roundId,
   status,
@@ -213,4 +213,4 @@ export function HostControls({
       )}
     </section>
   );
-}
+});

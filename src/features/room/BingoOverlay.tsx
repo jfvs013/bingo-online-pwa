@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { useRoomStore } from './roomStore';
 
 const RESULT_DISPLAY_MS = 5_000;
 
-export function BingoOverlay() {
+export const BingoOverlay = memo(function BingoOverlay() {
   const notice = useRoomStore((state) => state.bingoQueue[0] ?? null);
   const dismissBingoNotice = useRoomStore((state) => state.dismissBingoNotice);
   const [readyNoticeKey, setReadyNoticeKey] = useState<string | null>(null);
@@ -74,4 +74,4 @@ export function BingoOverlay() {
       </section>
     </div>
   );
-}
+});

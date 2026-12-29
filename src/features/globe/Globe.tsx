@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { memo, useEffect } from 'react';
 import {
   AnimatePresence,
   LazyMotion,
@@ -27,7 +27,7 @@ function getColumnLetter(number: number): string | null {
   return 'O';
 }
 
-export function Globe({
+export const Globe = memo(function Globe({
   roundId,
   mode,
   number,
@@ -196,4 +196,4 @@ export function Globe({
       )}
     </section>
   );
-}
+});

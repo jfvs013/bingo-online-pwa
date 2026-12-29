@@ -1,15 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
-import {
-  AuthScreen,
-  ProtectedRoute,
-  ResetPasswordScreen,
-  useSession,
-} from './features/auth';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useAuthStore } from './features/auth/authStore';
-import { HomePage } from './features/home';
-import { HomeScreen } from './features/lobby';
-import { ProfileSetup } from './features/profile';
-import { RoomScreen } from './features/room';
+import { useSession } from './features/auth/useSession';
 import { checkSupabaseHealth } from './lib/supabase/health';
 import { readSupabaseConfig } from './lib/supabase/client';
 import {
@@ -22,15 +14,55 @@ import { usePreferencesStore } from './app/preferences/preferencesStore';
 import { audio } from './lib/audio';
 import { tts } from './lib/tts';
 import { useRoomStore } from './features/room/roomStore';
+import { useConnectionStatus } from './lib/network/useConnectionStatus';
+import { OfflineFallback } from './app/pwa/OfflineFallback';
+import { UpdateToast } from './app/pwa/UpdateToast';
 
 type HealthStatus = 'checking' | 'online' | 'offline' | 'missing-config';
 
 const supabaseConfig = readSupabaseConfig();
 
+const AuthScreen = lazy(() =>
+  import('./features/auth/AuthScreen').then((module) => ({
+    default: module.AuthScreen,
+  })),
+);
+const ProtectedRoute = lazy(() =>
+  import('./features/auth/ProtectedRoute').then((module) => ({
+    default: module.ProtectedRoute,
+  })),
+);
+const ResetPasswordScreen = lazy(() =>
+  import('./features/auth/ResetPasswordScreen').then((module) => ({
+    default: module.ResetPasswordScreen,
+  })),
+);
+const HomePage = lazy(() =>
+  import('./features/home/HomePage').then((module) => ({
+    default: module.HomePage,
+  })),
+);
+const HomeScreen = lazy(() =>
+  import('./features/lobby/HomeScreen').then((module) => ({
+    default: module.HomeScreen,
+  })),
+);
+const ProfileSetup = lazy(() =>
+  import('./features/profile/ProfileSetup').then((module) => ({
+    default: module.ProfileSetup,
+  })),
+);
+const RoomScreen = lazy(() =>
+  import('./features/room/RoomScreen').then((module) => ({
+    default: module.RoomScreen,
+  })),
+);
+
 export default function App() {
   const { route, navigate } = useRouter();
   const { initialized, initializationError, refreshSession } = useSession();
   const session = useAuthStore((state) => state.session);
+  const connectionStatus = useConnectionStatus();
   const highContrastEnabled = usePreferencesStore(
     (state) => state.highContrastEnabled,
   );
@@ -153,26 +185,24 @@ export default function App() {
     [navigate],
   );
 
+  let content: ReactNode;
+
   if (route.name === 'reset-password') {
-    return (
+    content = (
       <ResetPasswordScreen
         initialized={initialized}
         onNavigate={navigate}
         session={session}
       />
     );
-  }
-
-  if (!initialized) {
-    return (
+  } else if (!initialized) {
+    content = (
       <main className="page-shell">
         <p role="status">Verificando sua sessão…</p>
       </main>
     );
-  }
-
-  if (initializationError) {
-    return (
+  } else if (initializationError) {
+    content = (
       <main className="page-shell">
         <section className="status-card" aria-labelledby="session-error-title">
           <p className="eyebrow">Bingo Online</p>
@@ -194,16 +224,12 @@ export default function App() {
         </section>
       </main>
     );
-  }
-
-  if (route.name === 'login') {
+  } else if (route.name === 'login') {
     const search = new URLSearchParams(window.location.search);
     const nextPath = getSafeRedirect(search.get('next'), '/profile');
-    return <AuthScreen nextPath={nextPath} onNavigate={navigate} />;
-  }
-
-  if (route.name === 'profile') {
-    return (
+    content = <AuthScreen nextPath={nextPath} onNavigate={navigate} />;
+  } else if (route.name === 'profile') {
+    content = (
       <main className="page-shell">
         <div className="profile-page">
           <button
@@ -227,10 +253,8 @@ export default function App() {
         </div>
       </main>
     );
-  }
-
-  if (route.name === 'rooms') {
-    return (
+  } else if (route.name === 'rooms') {
+    content = (
       <HomeScreen
         connectionError={healthError}
         connectionStatus={status}
@@ -239,11 +263,11 @@ export default function App() {
         session={session}
       />
     );
-  }
-
-  if (route.name === 'room') {
+  } else if (route.name === 'room' && connectionStatus === 'offline') {
+    content = <OfflineFallback onNavigate={navigate} />;
+  } else if (route.name === 'room') {
     const destination = `/room/${route.code}`;
-    return (
+    content = (
       <main className="page-shell">
         <ProtectedRoute onLogin={() => loginFor(destination)}>
           {session && (
@@ -256,10 +280,8 @@ export default function App() {
         </ProtectedRoute>
       </main>
     );
-  }
-
-  if (route.name === 'not-found') {
-    return (
+  } else if (route.name === 'not-found') {
+    content = (
       <main className="page-shell">
         <section className="status-card" aria-labelledby="not-found-title">
           <p className="eyebrow">Bingo Online</p>
@@ -275,7 +297,22 @@ export default function App() {
         </section>
       </main>
     );
+  } else {
+    content = <HomePage onNavigate={navigate} session={session} />;
   }
 
-  return <HomePage onNavigate={navigate} session={session} />;
+  return (
+    <>
+      <Suspense
+        fallback={
+          <main className="page-shell">
+            <p role="status">Carregando tela…</p>
+          </main>
+        }
+      >
+        {content}
+      </Suspense>
+      <UpdateToast isInRoom={route.name === 'room'} />
+    </>
+  );
 }

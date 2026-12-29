@@ -1,9 +1,11 @@
+import { memo } from 'react';
 import type { RoundStatus, WinRules } from '../../types/domain';
 import { getCardErrorMessage } from './cardsService';
 import { BingoCard75 } from './BingoCard75';
 import { BingoCard90 } from './BingoCard90';
 import { ClaimButton } from './ClaimButton';
 import { useMyCard } from './useMyCard';
+import { useRoomStore } from '../room/roomStore';
 
 interface CardPanelProps {
   roundId: string;
@@ -11,18 +13,28 @@ interface CardPanelProps {
   roundNumber: number;
   roundStatus: RoundStatus;
   autoMark: boolean;
-  currentNumber: number | null;
   nickname: string;
   winRules: WinRules;
 }
 
-export function CardPanel({
+function CurrentStone() {
+  const currentNumber = useRoomStore((state) => state.currentNumber);
+
+  if (currentNumber === null) return null;
+
+  return (
+    <p className="card-current-stone">
+      Pedra atual: <strong>{currentNumber}</strong>
+    </p>
+  );
+}
+
+export const CardPanel = memo(function CardPanel({
   roundId,
   userId,
   roundNumber,
   roundStatus,
   autoMark,
-  currentNumber,
   nickname,
   winRules,
 }: CardPanelProps) {
@@ -65,11 +77,7 @@ export function CardPanel({
       <section className="status-card card-panel" aria-labelledby="card-title">
         <p className="eyebrow">Rodada {roundNumber}</p>
         <h2 id="card-title">Sua cartela</h2>
-        {currentNumber !== null && (
-          <p className="card-current-stone">
-            Pedra atual: <strong>{currentNumber}</strong>
-          </p>
-        )}
+        <CurrentStone />
         <p className="helper-copy">
           {roundStatus === 'finished'
             ? 'A rodada terminou e não há uma cartela para exibir.'
@@ -109,11 +117,7 @@ export function CardPanel({
           {card.marked_numbers.length} / {grid.mode === '75' ? 24 : 15} marcados
         </span>
       </div>
-      {currentNumber !== null && (
-        <p className="card-current-stone">
-          Pedra atual: <strong>{currentNumber}</strong>
-        </p>
-      )}
+      <CurrentStone />
       {autoMark && (
         <p className="helper-copy">
           Marcação automática ativa: sua cartela é somente leitura.
@@ -175,4 +179,4 @@ export function CardPanel({
       )}
     </section>
   );
-}
+});

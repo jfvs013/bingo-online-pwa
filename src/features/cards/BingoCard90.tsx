@@ -1,5 +1,5 @@
 import type { CardGrid } from '../../types/domain';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 
 interface BingoCard90Props {
   grid: Extract<CardGrid, { mode: '90' }>;
@@ -10,7 +10,36 @@ interface BingoCard90Props {
 
 const columnLabels = ['1–9', '10–19', '20–29', '30–39', '40–49', '50–59', '60–69', '70–79', '80–90'];
 
-export function BingoCard90({
+interface BingoCell90Props {
+  number: number;
+  marked: boolean;
+  readOnly: boolean;
+  onToggle: (number: number) => void;
+}
+
+const BingoCell90 = memo(function BingoCell90({
+  number,
+  marked,
+  readOnly,
+  onToggle,
+}: BingoCell90Props) {
+  return (
+    <button
+      aria-label={`${number}${marked ? ', marcado' : ''}`}
+      aria-pressed={marked}
+      className={`bingo-card-cell${marked ? ' bingo-card-cell--marked' : ''}`}
+      disabled={readOnly}
+      onClick={() => onToggle(number)}
+      role="gridcell"
+      type="button"
+    >
+      {number}
+      {marked && <span aria-hidden="true">✓</span>}
+    </button>
+  );
+});
+
+export const BingoCard90 = memo(function BingoCard90({
   grid,
   markedNumbers,
   readOnly,
@@ -18,6 +47,7 @@ export function BingoCard90({
 }: BingoCard90Props) {
   const gridRef = useRef<HTMLDivElement>(null);
   const [cellWidth, setCellWidth] = useState<number | null>(null);
+  const markedSet = useMemo(() => new Set(markedNumbers), [markedNumbers]);
 
   useEffect(() => {
     const grid = gridRef.current;
@@ -67,21 +97,14 @@ export function BingoCard90({
               );
             }
 
-            const marked = markedNumbers.includes(cell);
             return (
-              <button
-                aria-label={`${cell}${marked ? ', marcado' : ''}`}
-                aria-pressed={marked}
-                className={`bingo-card-cell${marked ? ' bingo-card-cell--marked' : ''}`}
-                disabled={readOnly}
+              <BingoCell90
                 key={`${rowIndex}-${columnIndex}`}
-                onClick={() => onToggle(cell)}
-                role="gridcell"
-                type="button"
-              >
-                {cell}
-                {marked && <span aria-hidden="true">✓</span>}
-              </button>
+                marked={markedSet.has(cell)}
+                number={cell}
+                onToggle={onToggle}
+                readOnly={readOnly}
+              />
             );
           }),
         )}
@@ -92,4 +115,4 @@ export function BingoCard90({
       </p>
     </div>
   );
-}
+});

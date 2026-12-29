@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { createRoomInviteUrl } from './roomCode';
+
+const InviteQRCode = lazy(() => import('./InviteQRCode'));
 
 interface InvitePanelProps {
   code: string;
@@ -56,15 +57,9 @@ export function InvitePanel({ code }: InvitePanelProps) {
       <p className="eyebrow">Convite</p>
       <h2 id="invite-title">Compartilhe a sala</h2>
       <div className="invite-qr">
-        <QRCodeSVG
-          bgColor="#ffffff"
-          fgColor="#101a2b"
-          level="M"
-          marginSize={4}
-          size={240}
-          title={`QR Code de convite para a sala ${code}`}
-          value={inviteUrl}
-        />
+        <Suspense fallback={<p role="status">Carregando QR Code…</p>}>
+          <InviteQRCode code={code} inviteUrl={inviteUrl} />
+        </Suspense>
       </div>
       <p className="invite-qr-caption">
         Escaneie para abrir o convite e entrar na sala.

@@ -1,11 +1,40 @@
-# MVP Smoke Test
+# Smoke test — MVP e V1.5
 
 ## Antes de testar
 
 - Confirme que as migrations `20261224000001` a `20261224000006` foram aplicadas no projeto Supabase de teste.
 - Habilite Email, Google e Anonymous Sign-Ins; configure Site URL e Redirect URLs com o domínio HTTPS.
 - Mantenha canais Realtime privados.
-- Use um host no desktop e três jogadores em dispositivos separados: Android Chrome, iOS Safari e um quarto desktop/celular.
+- Use aparelhos físicos Android e iOS, tanto no navegador quanto com o PWA instalado. Inclua um aparelho de 360 px e outro com notch; teste também o host em desktop/TV.
+- Registre aparelho, sistema e versão usados em cada execução. Deixe “Passou/falhou” e “Observação” em branco até o teste ser realizado.
+
+## Matriz manual de resiliência e dispositivos — V1.5
+
+| Passo | Resultado esperado | Aparelho | Sistema | Versão | Passou/falhou | Observação |
+|---|---|---|---|---|---|---|
+| Abrir e jogar com rede 3G ou limitada | A interface continua utilizável; a conexão indica instabilidade e o estado converge após a rede estabilizar. | Android Chrome | Android |  |  |  |
+| Com o app aberto, ativar modo avião por 5 s | A sala sinaliza desconexão; ao voltar, o estado atual é recuperado sem duplicar pedras. | Android Chrome | Android |  |  |  |
+| Repetir modo avião por 15 s | Marcações offline permanecem visíveis e são reenviadas ao reconectar. | Android Chrome instalado | Android |  |  |  |
+| Repetir modo avião por 60 s | A fila continua preservada; não são enviados dados de rodada antiga para a nova. | Aparelho de 360 px | Android |  |  |  |
+| Alternar Wi-Fi e dados móveis durante uma rodada | A sala reconecta e atualiza o snapshot; eventos duplicados não repetem a pedra. | Android Chrome | Android |  |  |  |
+| Bloquear a tela por 30 s e voltar | O snapshot é atualizado; pedras atrasadas não geram locução antiga. | iPhone físico | iOS |  |  |  |
+| Bloquear a tela por 5 min e voltar | O app reconecta e mostra o estado autoritativo da rodada, sem canal duplicado. | iPhone físico instalado | iOS |  |  |  |
+| Abrir outro app e retornar ao bingo | O retorno ao primeiro plano dispara um resync único e atualiza a sala. | iPhone com notch | iOS |  |  |  |
+| Abrir a partida no Safari e validar os controles na sessão do navegador | A partida funciona sem instalação e o estado se atualiza ao reconectar. | iPhone físico | iOS Safari |  |  |  |
+| Abrir a partida pelo ícone do PWA instalado | A partida funciona em modo standalone e conserva marcações após voltar do segundo plano. | iPhone físico instalado | iOS |  |  |  |
+| Deixar o sistema encerrar a aba/app em segundo plano e reabrir | O estado é recuperado do servidor e as marcações locais pendentes continuam disponíveis. | Android Chrome instalado | Android |  |  |  |
+| Marcar números offline, fechar e reabrir o navegador/PWA | As marcações locais reaparecem e são sincronizadas uma única vez quando online. | Android Chrome e iOS Safari | Android/iOS |  |  |  |
+| Reivindicar BINGO e interromper a resposta de rede | A tentativa pode ser repetida com a mesma chave idempotente; não duplica prêmio ou estatística. | Navegador em aparelho físico | Android/iOS |  |  |  |
+| Host perde a rede durante sorteio automático | O sorteio segue sendo autoritativo no servidor; ao voltar, o host recebe snapshot atualizado. Não se espera pausa automática do host. | Host em desktop | Desktop |  |  |  |
+| Receber aviso de atualização PWA durante uma rodada | A atualização aguarda confirmação; ao aceitar, a confirmação de saída é exibida e a fila local permanece. | Android Chrome instalado | Android |  |  |  |
+| Ativar a chave física de silêncio do iOS | O estado visual continua correto; áudio/voz não bloqueia a partida. | iPhone físico | iOS |  |  |  |
+| Usar aparelho sem voz pt-BR instalada | A pedra aparece normalmente e o fallback de áudio/visual funciona sem erro bloqueante. | iPhone ou Android físico | iOS/Android |  |  |  |
+| Ler o QR Code do convite com outro aparelho | O link abre a sala correta e o convidado consegue entrar. | Aparelho secundário | Android/iOS |  |  |  |
+| Verificar layout em tela de 360 px e em aparelho com notch | Não há rolagem horizontal; conteúdo e alvos de toque respeitam áreas seguras. | Aparelho de 360 px / notch | Android/iOS |  |  |  |
+| Exibir o painel de host em desktop/TV | Código, pedras e controles permanecem legíveis à distância. | Desktop/TV | Desktop |  |  |  |
+| Partida final: convite, entrada de 4 pessoas, rodada e encerramento | Quatro participantes veem o mesmo estado; a rodada encerra corretamente e todos recebem o resultado. | Host desktop + 3 aparelhos | Misto |  |  |  |
+
+**Importante:** DevTools não reproduz o comportamento real de suspensão do iOS. Não aprove bloqueio de tela, retorno de segundo plano ou encerramento da aba sem testar no aparelho físico correspondente.
 
 ## Partida completa
 
@@ -27,6 +56,8 @@
 ## Marcações offline
 
 A fila armazena o estado final desejado da cartela no navegador. Se a mesma conta alterar a cartela em vários aparelhos, prevalece a última escrita recebida pelo servidor; não há mesclagem nem resolução de conflitos entre aparelhos.
+
+Os resultados da matriz manual acima devem ser preenchidos pelos testadores em aparelhos físicos. Os casos de conectividade, ciclo de vida do app, chave de silêncio do iOS, disponibilidade da voz pt-BR e leitura de QR não são aprovados por testes automatizados nem por DevTools.
 
 ## Performance e atualização do PWA — V1.5-03
 

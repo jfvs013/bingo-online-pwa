@@ -26,6 +26,12 @@ O build de produção gera os artefatos PWA em `dist/`. Respostas das rotas Supa
 
 Testes opcionais contra Supabase local usam usuários anônimos reais. Configure `SUPABASE_TEST_URL=http://127.0.0.1:54321` e `SUPABASE_TEST_ANON_KEY` com a anon key local; execute `npx vitest run tests/integration/antifraud.test.ts`. Sem ambas as variáveis, a suíte é explicitamente pulada com aviso. A suíte recusa qualquer URL que não seja loopback; nunca use credenciais ou projeto de produção.
 
+## Resiliência e release V1.5
+
+A aplicação preserva marcações pendentes da cartela no armazenamento local e as reenvia ao recuperar a conexão. Eventos Realtime e retorno do segundo plano provocam ressincronização do estado da sala; o servidor continua sendo a autoridade para sorteio e validação de BINGO.
+
+Execute os testes automatizados de resiliência junto com a suíte do projeto usando `npx vitest run`. A matriz de smoke test e a lista de verificação de release estão em [docs/SMOKE_TEST.md](./docs/SMOKE_TEST.md) e [docs/RELEASE_V1_5.md](./docs/RELEASE_V1_5.md). Testes de segundo plano no iOS, instalação PWA e conectividade móvel só podem ser aprovados em dispositivos físicos.
+
 ## Banco de dados
 
 O schema, as políticas RLS, a view segura, os buckets e o catálogo inicial estão versionados em `supabase/migrations/` e `supabase/seed.sql`. Aplique todas as migrations pendentes em ordem cronológica antes do seed.
